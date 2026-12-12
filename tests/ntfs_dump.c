@@ -59,6 +59,16 @@ int main(int argc, char **argv) {
     printf("rows=%llu si_lt_fn=%llu\n", (unsigned long long)rows, (unsigned long long)lt);
     return 0;
   }
+  if (!strcmp(argv[2], "shaall")) { /* every in-use file: sha256 <TAB> path (unnamed stream) */
+    uint64_t r; char sha[65]; static char path[32768];
+    for (r = 0; r < ix.n; r++) {
+      if ((ix.flags[r] & 7) != 5) continue; /* in use, has name, not a directory */
+      if (mft_path(&ix, r, path, sizeof path)) continue;
+      if (dump_stream(r, NULL, NULL, sha)) { printf("ERROR\t%s\n", path); continue; }
+      printf("%s\t%s\n", sha, path);
+    }
+    return 0;
+  }
   if (!strcmp(argv[2], "mftcopy")) { /* $MFT via its own record 0 */
     FILE *o = fopen(argv[3], "wb"); char sha[65]; int r = dump_stream(0, NULL, o, sha); fclose(o); printf("%s\n", sha); return r;
   }
