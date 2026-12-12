@@ -19,6 +19,7 @@ static uint64_t LE64(const uint8_t *p) { return (uint64_t)LE32(p) | (uint64_t)LE
 #define AT_END                  0xFFFFFFFFu
 #define REC_UPCASE              10
 #define RCACHE_SIZE             (1u << 20)
+#define MAX_CLUSTERS            (1ull << 40)   /* far above any NTFS volume; keeps cluster * size inside 64 bits */
 
 static void seterr(char *err, size_t n, const char *msg) { if (err && n) { strncpy(err, msg, n - 1); err[n - 1] = 0; } }
 
@@ -44,13 +45,13 @@ static int decode_runs(const uint8_t *p, const uint8_t *end, uint64_t vcn, ntfs_
     if (lb == 0 || lb > 8 || ob > 8 || p + lb + ob > end) return -1;
     for (i = 0; i < lb; i++) len |= (uint64_t)p[i] << (8 * i);
     p += lb;
-    if (!len) return -1;
+    if (!len || len > MAX_CLUSTERS || vcn > MAX_CLUSTERS) return -1;
     if (ob) {
       for (i = 0; i < ob; i++) off |= (int64_t)((uint64_t)p[i] << (8 * i));
       if (ob < 8 && (p[ob - 1] & 0x80)) off |= (int64_t)(~(uint64_t)0 << (8 * ob)); /* sign extend */
       p += ob;
       lcn += off;
-      if (lcn < 0) return -1;
+      if (lcn < 0 || (uint64_t)lcn > MAX_CLUSTERS || (uint64_t)lcn + len > MAX_CLUSTERS) return -1;
       if (rl_add(rl, vcn, (uint64_t)lcn, len, 0)) return -1;
     } else {
       if (rl_add(rl, vcn, 0, len, 1)) return -1;
@@ -92,8 +93,14 @@ static int read_runs(ntfs_vol *v, const ntfs_runlist *rl, uint64_t off, void *bu
     if (run_lookup(rl, vcn, &i)) return -1;
     avail = (rl->r[i].vcn + rl->r[i].len - vcn) * v->cluster_size - in;
     k = len < avail ? len : (size_t)avail;
+    if (!k) return -1;
     if (rl->r[i].sparse) memset(out, 0, k);
-    else if (v->rd(v->ctx, (rl->r[i].lcn + (vcn - rl->r[i].vcn)) * v->cluster_size + in, out, k)) return -1;
+    else {
+      uint64_t lcn = rl->r[i].lcn + (vcn - rl->r[i].vcn);
+      /* a run pointing past the end of the volume is corrupt: never read some other place instead */
+      if (v->total_clusters && lcn + (in + k + v->cluster_size - 1) / v->cluster_size > v->total_clusters) return -1;
+      if (v->rd(v->ctx, lcn * v->cluster_size + in, out, k)) return -1;
+    }
     out += k; off += k; len -= k;
   }
   return 0;
@@ -179,6 +186,7 @@ size_t ntfs_utf8_to_utf16(const char *s, uint16_t *out, size_t max) {
 typedef struct {
   ntfs_vol *v; const char *stream; uint16_t sname[256]; size_t sname_len; ntfs_stream *s; int found; int err;
   uint8_t *alist; size_t alist_len; int alist_nonres; ntfs_runlist alist_runs; uint64_t alist_size;
+  int alist_bad;   /* attribute-list entries whose record is not (any more) this file's extension */
 } stream_ctx;
 
 /* attribute name equals the requested stream name (case-insensitive like Windows) */
@@ -248,13 +256,19 @@ static int collect_from_alist(stream_ctx *c, uint64_t base_rec) {
   while (p + 0x1A <= end) {
     uint32_t type = LE32(p); uint16_t rl = LE16(p + 4);
     uint64_t ref = LE64(p + 0x10) & 0x0000FFFFFFFFFFFFull;
+    uint16_t rseq = (uint16_t)(LE64(p + 0x10) >> 48);
     int seen = 0;
     if (rl < 0x1A || rl > (size_t)(end - p)) break;
     if (type == AT_DATA && ref != base_rec) {
       for (i = 0; i < nd; i++) if (done[i] == ref) seen = 1;
       if (!seen && nd < 256) {
         done[nd++] = ref;
-        if (ntfs_read_record(v, ref, rb) == 0) walk_attrs(rb, v->rec_size, (attr_cb)stream_cb, c);
+        /* only a record that still is this file's extension: base reference and sequence number must match
+         * (a freed and reused record would otherwise add another file's data runs) */
+        if (ntfs_read_record(v, ref, rb) == 0 && LE64(rb + 0x20) != 0 && (LE64(rb + 0x20) & 0x0000FFFFFFFFFFFFull) == base_rec &&
+            (!rseq || LE16(rb + 0x10) == rseq))
+          walk_attrs(rb, v->rec_size, (attr_cb)stream_cb, c);
+        else c->alist_bad++;
       }
     }
     p += rl;
@@ -302,6 +316,7 @@ int ntfs_get_stream(ntfs_vol *v, uint64_t rec, const char *stream, ntfs_stream *
   }
   free(buf); free(c.alist); free(c.alist_runs.r);
   if (c.err) { ntfs_free_stream(s); seterr(err, errlen, "corrupt data attribute"); return -1; }
+  s->alist_rejected = c.alist_bad;
   if (!c.found) { seterr(err, errlen, "stream not found"); return -1; }
   if (!s->resident && s->runs.n > 1) qsort(s->runs.r, s->runs.n, sizeof *s->runs.r, cmp_run);
   if (s->compressed && !s->resident && !s->cu_size) {
@@ -452,6 +467,9 @@ int ntfs_open(ntfs_vol *v, vol_read_fn rd, void *ctx, char *err, size_t errlen) 
   v->serial = LE64(bs + 0x48);
   if (v->bytes_per_sector < 256 || v->bytes_per_sector > 4096 || v->cluster_size == 0 || v->cluster_size > (2u << 20) ||
       v->rec_size < 512 || v->rec_size > 65536) { seterr(err, errlen, "implausible NTFS geometry"); return -1; }
+  /* total_sectors excludes the backup boot sector at the very end: +1 sector of slack */
+  v->total_clusters = v->total_sectors / (v->cluster_size / v->bytes_per_sector) + 2;   /* no overflow */
+  if (v->mft_lcn >= v->total_clusters) { seterr(err, errlen, "$MFT location outside the volume"); return -1; }
   /* bootstrap: read record 0 directly from mft_lcn, take its $DATA runs */
   rec = (uint8_t *)malloc(v->rec_size);
   if (!rec) { seterr(err, errlen, "out of memory"); return -1; }

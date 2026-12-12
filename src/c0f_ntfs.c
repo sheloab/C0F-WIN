@@ -23,7 +23,7 @@
 #include "hash.h"
 #include "copy.h"
 
-#define C0F_NTFS_VERSION "0.2.0"
+#define C0F_NTFS_VERSION "0.2.1"
 #define CHUNK (1u << 20)
 #define PATHMAX 32768
 
@@ -225,17 +225,23 @@ static int cmd_copy(const char *drv, const char *path, const char *out, const ch
 typedef struct { const char *drv, *outdir; FILE *lg; int fails, oks, notfound; mft_index *ix; const char *dirpath; } listctx;
 
 /* out-dir\<drive letter><path>[__stream]; characters Windows does not allow in names become '_'.
+ * A component that Windows path normalisation would change ("." / ".." / only dots and spaces / ending in a dot
+ * or space) gets a trailing '_', so an output can never land outside out-dir or merge with another name.
  * returns -1 when the name does not fit (never truncated silently) */
 static int out_name(const char *outdir, const char *drv, const char *path, const char *stream, char *out, size_t n) {
-  size_t o; const char *p; int k;
+  size_t o, cs; const char *p; int k;
   k = snprintf(out, n, "%s\\%c", outdir, drv[0]);
   if (k < 0 || (size_t)k >= n) return -1;
-  o = (size_t)k;
-  for (p = path; *p; p++) {
+  o = (size_t)k; cs = o;
+  for (p = path; ; p++) {
     unsigned char ch = (unsigned char)*p;
-    if (o + 2 >= n) return -1;
+    if (o + 3 >= n) return -1;
     if (ch == '/') ch = '\\';
-    else if (ch < 0x20 || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|') ch = '_';
+    if (ch == '\\' || !ch) {            /* end of a component out[cs+1 .. o) */
+      if (o > cs + 1 && (out[o - 1] == '.' || out[o - 1] == ' ')) out[o++] = '_';
+      if (!ch) break;
+      cs = o;
+    } else if (ch < 0x20 || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|') ch = '_';
     out[o++] = (char)ch;
   }
   out[o] = 0;
@@ -297,6 +303,7 @@ static int child_cb(uint64_t rec, const char *name, int is_dir, void *u) {
   p = (char *)malloc(l);
   if (!p) return 0;
   snprintf(p, l, "%s\\%s", c->dirpath, name);
+  { char *q = p + strlen(c->dirpath) + 1; for (; *q; q++) if (*q == '\\' || *q == '/') *q = '_'; }
   copy_one(c, rec, p, NULL);
   free(p);
   return 0;
@@ -314,6 +321,11 @@ static int cmd_list(const char *drv, const char *listfile, const char *outdir, c
   memset(&c, 0, sizeof c); c.drv = drv; c.outdir = outdir; c.lg = lg; c.ix = &ix;
   while (fgets(line, sizeof line, lf)) {
     char *nl = strpbrk(line, "\r\n"), *bar, *stream = NULL, *ln = line; size_t l; uint64_t rec;
+    if (!nl && !feof(lf)) { /* longer than the buffer: skip the rest of this line */
+      int ch; while ((ch = fgetc(lf)) != EOF && ch != '\n') ;
+      log_line(lg, drv, "(list line too long)", NULL, "", "FAIL", 0, 0, "", "", "list line longer than 8191 bytes: skipped");
+      c.fails++; first = 0; continue;
+    }
     if (nl) *nl = 0;
     if (first && !memcmp(ln, "\xEF\xBB\xBF", 3)) ln += 3; /* UTF-8 BOM (Notepad) */
     first = 0;

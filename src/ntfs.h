@@ -17,6 +17,7 @@ typedef struct {
   vol_read_fn rd; void *ctx;
   uint32_t bytes_per_sector, cluster_size, rec_size;
   uint64_t total_sectors, mft_lcn, mftmirr_lcn, serial;
+  uint64_t total_clusters; /* 0 = unknown (parsing a $MFT copy): no range check */
   ntfs_runlist mft_runs;   /* runs of $MFT:$DATA, sorted by vcn */
   uint64_t mft_size;       /* data size of $MFT */
   uint64_t nrec;           /* number of MFT records */
@@ -32,6 +33,7 @@ typedef struct {
   ntfs_runlist runs; uint64_t size, init_size, alloc_size;
   int compressed, encrypted, sparse;
   uint32_t cu_size;        /* compression unit in bytes (compressed streams) */
+  int alist_rejected;      /* $ATTRIBUTE_LIST entries skipped: record is no longer this file's extension (reused) */
 } ntfs_stream;
 
 #define NTFS_MAX_LINKS 32

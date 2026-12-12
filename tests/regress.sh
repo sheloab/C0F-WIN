@@ -8,11 +8,14 @@ W=${1:?workdir}; mkdir -p "$W/mnt"
 CC=${CC:-"$HOME/forensic-kit-build/tools/zig/zig cc"}
 $CC -O1 -Wall -Wextra -Werror -D_FILE_OFFSET_BITS=64 -o "$W/dump" tests/ntfs_dump.c src/ntfs.c src/mft.c src/hash.c src/copy.c || exit 1
 $CC -O1 -Isrc -o "$W/guard_fuzz" tests/guard_fuzz.c src/ntfs.c || exit 1
+$CC -O1 -Wall -Wextra -Werror -Isrc -o "$W/guard_runs" tests/guard_runs.c src/ntfs.c || exit 1
 D="$W/dump"; pass=0; fail=0
 ok() { if [ "$1" = "$2" ]; then pass=$((pass+1)); echo "PASS $3"; else fail=$((fail+1)); echo "FAIL $3 (got '$1' want '$2')"; fi; }
 img() { rm -f "$W/$1"; truncate -s "$2" "$W/$1"; /usr/sbin/mkntfs -F -q -Q ${3:-} "$W/$1" >/dev/null 2>&1; }
-mnt() { sudo -n ntfs-3g -o streams_interface=windows "$W/$1" "$W/mnt"; }
-umnt() { sync; sudo -n umount "$W/mnt"; }
+# a failed mount must stop the run: otherwise later steps write into the empty mount folder and pass by accident
+mnt() { sudo -n ntfs-3g -o streams_interface=windows "$W/$1" "$W/mnt" || { echo "FATAL mount $1 failed"; exit 1; }; }
+# ntfs-3g can still be busy right after a write: retry the unmount
+umnt() { sync; for _i in 1 2 3 4 5 6 7 8 9 10; do sudo -n umount "$W/mnt" 2>/dev/null && return 0; sleep 1; done; echo "FATAL umount failed"; exit 1; }
 ref() { ntfscat -q "$W/$1" "$2" | sha256sum | cut -c1-64; }
 
 # cluster sizes up to 2 MiB (boot sector value > 0x80)
@@ -63,5 +66,6 @@ ok "$(grep -o 'C:\\[^"]*victim.txt' "$W/ps.csv")" 'C:\$OrphanFiles\victim.txt' "
 
 # hostile records: every record parsed against a guard page
 ok "$("$W/guard_fuzz" "$W/f.img" 16384 64 100000 >/dev/null 2>&1; echo $?)" "0" "guard-page fuzz 100000 records"
+ok "$(timeout 20 "$W/guard_runs" >/dev/null 2>&1; echo $?)" "0" "hostile run lists (length wrap, LCN past volume, offset wrap)"
 
 echo "pass=$pass fail=$fail"; [ "$fail" = 0 ]
