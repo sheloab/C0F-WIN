@@ -6,21 +6,25 @@
 
 #define ROOT_REC 5ull
 #define NONE ((uint64_t)-1)
+#define NOLINK 0xFFFFFFFFu
+#define MAXU16 512
 
 static void seterr(char *err, size_t n, const char *m) { if (err && n) { strncpy(err, m, n - 1); err[n - 1] = 0; } }
 
-static char lc(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
-
-static uint64_t hfn(uint64_t parent, const char *name) {
-  uint64_t h = 1469598103934665603ull ^ parent;
-  while (*name) { h ^= (uint8_t)lc(*name++); h *= 1099511628211ull; }
-  h ^= h >> 31;
-  return h;
+/* name -> upper-cased UTF-16 with the volume table; returns length or (size_t)-1 */
+static size_t fold(const mft_index *ix, const char *name, uint16_t *u) {
+  size_t n = ntfs_utf8_to_utf16(name, u, MAXU16), i;
+  if (n == (size_t)-1) return n;
+  for (i = 0; i < n; i++) u[i] = ntfs_upcase(ix->upcase, u[i]);
+  return n;
 }
 
-static int name_eq(const char *a, const char *b) {
-  while (*a && *b) { if (lc(*a) != lc(*b)) return 0; a++; b++; }
-  return *a == *b;
+static uint64_t hfn_u(uint64_t parent, const uint16_t *u, size_t n) {
+  uint64_t h = 1469598103934665603ull ^ parent;
+  size_t i;
+  for (i = 0; i < n; i++) { h ^= u[i] & 0xFF; h *= 1099511628211ull; h ^= u[i] >> 8; h *= 1099511628211ull; }
+  h ^= h >> 31;
+  return h;
 }
 
 static int pool_add(mft_index *ix, const char *s, uint32_t *off) {
@@ -39,10 +43,21 @@ static int pool_add(mft_index *ix, const char *s, uint32_t *off) {
   return 0;
 }
 
-static void h_insert(mft_index *ix, uint64_t rec) {
-  size_t i = (size_t)(hfn(ix->parent[rec], ix->pool + ix->name_off[rec]) & (ix->hcap - 1));
-  while (ix->hkey_rec[i] != NONE) i = (i + 1) & (ix->hcap - 1);
-  ix->hkey_rec[i] = rec;
+static int link_add(mft_index *ix, uint64_t rec, uint64_t parent, uint32_t name_off) {
+  if (ix->nlk == ix->lk_cap) {
+    size_t nc = ix->lk_cap ? ix->lk_cap * 2 : 4096;
+    uint32_t *a = (uint32_t *)realloc(ix->lk_rec, nc * sizeof *a), *b, *c;
+    if (!a) return -1;
+    ix->lk_rec = a;
+    b = (uint32_t *)realloc(ix->lk_parent, nc * sizeof *b); if (!b) return -1; ix->lk_parent = b;
+    c = (uint32_t *)realloc(ix->lk_name, nc * sizeof *c); if (!c) return -1; ix->lk_name = c;
+    ix->lk_cap = nc;
+  }
+  ix->lk_rec[ix->nlk] = (uint32_t)rec;
+  ix->lk_parent[ix->nlk] = parent < ix->n ? (uint32_t)parent : NOLINK;
+  ix->lk_name[ix->nlk] = name_off;
+  ix->nlk++;
+  return 0;
 }
 
 static int ext_ok(const mft_index *ix, uint64_t base, uint64_t ext) {
@@ -69,30 +84,36 @@ int mft_parse_full(const mft_index *ix, rec_read_fn rd, void *ctx, uint32_t rec_
   return 0;
 }
 
-int mft_index_build(mft_index *ix, rec_read_fn rd, void *ctx, uint64_t nrec, uint32_t rec_size, char *err, size_t errlen) {
+int mft_index_build(mft_index *ix, rec_read_fn rd, void *ctx, uint64_t nrec, uint32_t rec_size, const uint16_t *upcase,
+                    char *err, size_t errlen) {
   uint8_t *buf = (uint8_t *)malloc(rec_size);
   ntfs_vol fake;
   ntfs_entry *e = (ntfs_entry *)malloc(sizeof *e);
-  uint64_t r, named = 0;
-  size_t cnt = nrec ? (size_t)nrec : 1;
+  uint16_t *u = (uint16_t *)malloc(MAXU16 * sizeof *u);
+  uint64_t r;
+  size_t cnt = nrec ? (size_t)nrec : 1, i;
   memset(ix, 0, sizeof *ix);
   memset(&fake, 0, sizeof fake); fake.rec_size = rec_size;
-  if (nrec > 0xFFFFFFF0ull) { free(buf); free(e); seterr(err, errlen, "MFT too large"); return -1; }
-  ix->n = nrec;
+  if (nrec > 0xFFFFFFF0ull) { free(buf); free(e); free(u); seterr(err, errlen, "MFT too large"); return -1; }
+  ix->n = nrec; ix->upcase = upcase;
   ix->parent = (uint64_t *)calloc(cnt, sizeof *ix->parent);
+  ix->pseq = (uint16_t *)calloc(cnt, sizeof *ix->pseq);
   ix->seq = (uint16_t *)calloc(cnt, sizeof *ix->seq);
   ix->flags = (uint8_t *)calloc(cnt, 1);
   ix->name_off = (uint32_t *)calloc(cnt, sizeof *ix->name_off);
   ix->first_ext = (uint32_t *)calloc(cnt, sizeof *ix->first_ext);
   ix->next_ext = (uint32_t *)calloc(cnt, sizeof *ix->next_ext);
   ix->ext_bseq = (uint16_t *)calloc(cnt, sizeof *ix->ext_bseq);
-  if (!buf || !e || !ix->parent || !ix->seq || !ix->flags || !ix->name_off || !ix->first_ext || !ix->next_ext ||
-      !ix->ext_bseq || pool_add(ix, "", &ix->name_off[0])) {
-    free(buf); free(e); mft_index_free(ix); seterr(err, errlen, "out of memory for MFT index"); return -1;
+  if (!buf || !e || !u || !ix->parent || !ix->pseq || !ix->seq || !ix->flags || !ix->name_off || !ix->first_ext ||
+      !ix->next_ext || !ix->ext_bseq || pool_add(ix, "", &ix->name_off[0])) {
+    free(buf); free(e); free(u); mft_index_free(ix); seterr(err, errlen, "out of memory for MFT index"); return -1;
   }
-  /* pass 1: sequence, flags, extension links */
+  /* pass 1: sequence, flags, extension links; count unreadable and corrupt records */
   for (r = 0; r < nrec; r++) {
-    if (rd(ctx, r, buf) != 0) continue;
+    int rr = rd(ctx, r, buf);
+    if (rr < 0) { ix->io_errors++; continue; }
+    if (rr == 2) { ix->corrupt_records++; continue; }
+    if (rr) continue; /* never used / not a FILE record */
     ntfs_parse_entry(&fake, r, buf, e);
     ix->seq[r] = (uint16_t)e->seq;
     if (e->is_ext) {
@@ -108,29 +129,53 @@ int mft_index_build(mft_index *ix, rec_read_fn rd, void *ctx, uint64_t nrec, uin
   }
   /* pass 2: names (base + extension records) */
   for (r = 0; r < nrec; r++) {
+    int k;
     if (mft_parse_full(ix, rd, ctx, rec_size, r, buf, e) != 0) continue;
     if (ix->first_ext[r]) ix->ext_linked++;
-    if (e->has_fn) {
-      ix->parent[r] = e->parent;
-      if (pool_add(ix, e->name, &ix->name_off[r])) { free(buf); free(e); mft_index_free(ix); seterr(err, errlen, "out of memory (names)"); return -1; }
-      ix->flags[r] |= 4;
-      if (e->in_use) named++;
+    if (!e->has_fn) continue;
+    ix->parent[r] = e->parent; ix->pseq[r] = (uint16_t)e->parent_seq;
+    if (pool_add(ix, e->name, &ix->name_off[r])) goto oom;
+    ix->flags[r] |= 4;
+    if (!e->in_use || r == ROOT_REC) continue;
+    ix->links_dropped += (uint64_t)e->links_dropped;
+    for (k = 0; k < e->nlinks; k++) {
+      uint32_t no = ix->name_off[r];
+      if (!(e->links[k].parent == e->parent && !strcmp(e->links[k].name, e->name)) && pool_add(ix, e->links[k].name, &no)) goto oom;
+      if (link_add(ix, r, e->links[k].parent, no)) goto oom;
     }
   }
   ix->hcap = 1024;
-  while (ix->hcap < named * 2 + 16) ix->hcap *= 2;
-  ix->hkey_rec = (uint64_t *)malloc(ix->hcap * sizeof *ix->hkey_rec);
-  if (!ix->hkey_rec) { free(buf); free(e); mft_index_free(ix); seterr(err, errlen, "out of memory (hash)"); return -1; }
-  memset(ix->hkey_rec, 0xFF, ix->hcap * sizeof *ix->hkey_rec);
-  for (r = 0; r < nrec; r++) if ((ix->flags[r] & 5) == 5 && r != ROOT_REC) h_insert(ix, r);
-  free(buf); free(e);
+  while (ix->hcap < ix->nlk * 2 + 16) ix->hcap *= 2;
+  ix->hk = (uint32_t *)malloc(ix->hcap * sizeof *ix->hk);
+  if (!ix->hk) goto oom;
+  memset(ix->hk, 0xFF, ix->hcap * sizeof *ix->hk);
+  for (i = 0; i < ix->nlk; i++) {
+    size_t n, h;
+    if (ix->lk_parent[i] == NOLINK) continue;
+    n = fold(ix, ix->pool + ix->lk_name[i], u);
+    if (n == (size_t)-1) continue;
+    h = (size_t)(hfn_u(ix->lk_parent[i], u, n) & (ix->hcap - 1));
+    while (ix->hk[h] != NOLINK) h = (h + 1) & (ix->hcap - 1);
+    ix->hk[h] = (uint32_t)i;
+  }
+  free(buf); free(e); free(u);
   return 0;
+oom:
+  free(buf); free(e); free(u); mft_index_free(ix); seterr(err, errlen, "out of memory (names)"); return -1;
 }
 
 void mft_index_free(mft_index *ix) {
-  free(ix->parent); free(ix->seq); free(ix->flags); free(ix->name_off); free(ix->pool); free(ix->hkey_rec);
+  free(ix->parent); free(ix->pseq); free(ix->seq); free(ix->flags); free(ix->name_off); free(ix->pool); free(ix->hk);
+  free(ix->lk_rec); free(ix->lk_parent); free(ix->lk_name);
   free(ix->first_ext); free(ix->next_ext); free(ix->ext_bseq);
   memset(ix, 0, sizeof *ix);
+}
+
+/* parent record still the directory the name points to: same sequence number, or freed (seq+1) and not reused */
+static int pseq_ok(const mft_index *ix, uint64_t p, uint16_t ps) {
+  if (!ps) return 1;
+  if (ix->seq[p] == ps) return 1;
+  return !(ix->flags[p] & 1) && ix->seq[p] == (uint16_t)(ps + 1);
 }
 
 int mft_path(const mft_index *ix, uint64_t rec, char *out, size_t outlen) {
@@ -140,10 +185,12 @@ int mft_path(const mft_index *ix, uint64_t rec, char *out, size_t outlen) {
   uint64_t r = rec;
   if (rec >= ix->n || !outlen) return -1;
   while (r != ROOT_REC) {
+    uint64_t p;
     if (r >= ix->n || !(ix->flags[r] & 4) || depth >= 256) { orphan = 1; break; }
     chain[depth++] = r;
-    if (ix->parent[r] == r) { orphan = 1; break; }
-    r = ix->parent[r];
+    p = ix->parent[r];
+    if (p == r || p >= ix->n || !pseq_ok(ix, p, ix->pseq[r])) { orphan = 1; break; }
+    r = p;
   }
   out[0] = 0;
   if (orphan) { o = (size_t)snprintf(out, outlen, "\\$OrphanFiles"); if (o >= outlen) o = outlen - 1; }
@@ -158,17 +205,23 @@ int mft_path(const mft_index *ix, uint64_t rec, char *out, size_t outlen) {
 }
 
 static uint64_t find_child(const mft_index *ix, uint64_t parent, const char *name) {
-  size_t i = (size_t)(hfn(parent, name) & (ix->hcap - 1));
-  while (ix->hkey_rec[i] != NONE) {
-    uint64_t r = ix->hkey_rec[i];
-    if (ix->parent[r] == parent && name_eq(ix->pool + ix->name_off[r], name)) return r;
-    i = (i + 1) & (ix->hcap - 1);
+  uint16_t a[MAXU16], b[MAXU16];
+  size_t na = fold(ix, name, a), h;
+  if (na == (size_t)-1 || !ix->hk) return NONE;
+  h = (size_t)(hfn_u(parent, a, na) & (ix->hcap - 1));
+  while (ix->hk[h] != NOLINK) {
+    uint32_t l = ix->hk[h];
+    if (ix->lk_parent[l] == parent) {
+      size_t nb = fold(ix, ix->pool + ix->lk_name[l], b);
+      if (nb == na && !memcmp(a, b, na * sizeof *a)) return ix->lk_rec[l];
+    }
+    h = (h + 1) & (ix->hcap - 1);
   }
   return NONE;
 }
 
 uint64_t mft_find(const mft_index *ix, const char *path) {
-  char comp[512];
+  char comp[1024];
   uint64_t cur = ROOT_REC;
   const char *p = path;
   while (*p) {
@@ -185,17 +238,21 @@ uint64_t mft_find(const mft_index *ix, const char *path) {
 }
 
 int mft_children(const mft_index *ix, uint64_t dir_rec, mft_child_cb cb, void *u) {
-  uint64_t r;
-  for (r = 0; r < ix->n; r++)
-    if ((ix->flags[r] & 5) == 5 && ix->parent[r] == dir_rec && r != ROOT_REC)
-      if (cb(r, ix->pool + ix->name_off[r], (ix->flags[r] & 2) != 0, u)) return 1;
+  size_t i;
+  for (i = 0; i < ix->nlk; i++)
+    if (ix->lk_parent[i] == dir_rec && ix->lk_rec[i] != ROOT_REC)
+      if (cb(ix->lk_rec[i], ix->pool + ix->lk_name[i], (ix->flags[ix->lk_rec[i]] & 2) != 0, u)) return 1;
   return 0;
 }
 
-static void csv_field(FILE *f, const char *s) {
+/* CSV field; text that a spreadsheet would run as a formula (= + - @ TAB CR first) gets a leading quote */
+static int csv_field(FILE *f, const char *s) {
+  int esc = (*s == '=' || *s == '+' || *s == '-' || *s == '@' || *s == '\t' || *s == '\r');
   fputc('"', f);
+  if (esc) fputc('\'', f);
   for (; *s; s++) { if (*s == '"') fputc('"', f); fputc(*s, f); }
   fputc('"', f);
+  return esc;
 }
 
 /* seconds since 1970 for bodyfile (0 if unset) */
@@ -205,35 +262,32 @@ int mft_write_csv(const mft_index *ix, rec_read_fn rd, void *ctx, uint32_t rec_s
                   FILE *csv, FILE *bf, uint64_t *rows, uint64_t *si_lt_fn) {
   uint8_t *buf = (uint8_t *)malloc(rec_size);
   ntfs_entry *e = (ntfs_entry *)malloc(sizeof *e);
-  char *path = (char *)malloc(32768);
+  char *path = (char *)malloc(32768), *full = (char *)malloc(33000);
   char t[8][40];
-  ntfs_vol fake;
   uint64_t r;
   int i;
-  if (!buf || !e || !path) { free(buf); free(e); free(path); return -1; }
-  memset(&fake, 0, sizeof fake); fake.rec_size = rec_size;
+  if (!buf || !e || !path || !full) { free(buf); free(e); free(path); free(full); return -1; }
   *rows = 0; *si_lt_fn = 0;
   fputs("record,sequence,in_use,is_directory,parent_record,parent_sequence,path,name,size,ads_count,"
         "si_created,si_modified,si_mft_modified,si_accessed,fn_created,fn_modified,fn_mft_modified,fn_accessed,"
-        "si_attributes,si_created_before_fn_created,si_created_no_subsecond\n", csv);
+        "si_attributes,si_created_before_fn_created,si_created_no_subsecond,hardlink_count,text_formula_escaped\n", csv);
   for (r = 0; r < ix->n; r++) {
-    char full[33000];
-    int lt, nosub;
+    int lt, nosub, esc;
     if (mft_parse_full(ix, rd, ctx, rec_size, r, buf, e) != 0) continue;
     if (!e->has_si && !e->has_fn) continue;
     if (!e->has_fn) snprintf(path, 32768, "\\$NoName\\rec%llu", (unsigned long long)r);
     else if (mft_path(ix, r, path, 32768)) strcpy(path, "\\$PathTooLong");
-    snprintf(full, sizeof full, "%s%s", drive ? drive : "", path);
+    snprintf(full, 33000, "%s%s", drive ? drive : "", path);
     for (i = 0; i < 4; i++) { ntfs_ft_iso(e->si[i], t[i], sizeof t[i]); ntfs_ft_iso(e->fn[i], t[4 + i], sizeof t[4 + i]); }
     lt = e->has_si && e->has_fn && e->si[0] && e->fn[0] && e->si[0] < e->fn[0];
     nosub = e->has_si && e->si[0] && (e->si[0] % 10000000ull) == 0;
     if (lt) (*si_lt_fn)++;
     fprintf(csv, "%llu,%llu,%d,%d,%llu,%llu,", (unsigned long long)r, (unsigned long long)e->seq, e->in_use, e->is_dir,
             (unsigned long long)e->parent, (unsigned long long)e->parent_seq);
-    csv_field(csv, full); fputc(',', csv); csv_field(csv, e->name);
+    esc = csv_field(csv, full); fputc(',', csv); esc |= csv_field(csv, e->name);
     fprintf(csv, ",%llu,%d", (unsigned long long)e->size, e->ads_count);
     for (i = 0; i < 8; i++) fprintf(csv, ",%s", t[i]);
-    fprintf(csv, ",0x%08x,%d,%d\n", (unsigned)e->si_attr, lt, nosub);
+    fprintf(csv, ",0x%08x,%d,%d,%d,%d\n", (unsigned)e->si_attr, lt, nosub, e->nlinks + e->links_dropped, esc);
     if (bf) {
       /* TSK 3.x bodyfile: MD5|name|inode|mode|UID|GID|size|atime|mtime|ctime|crtime */
       const char *mode = e->is_dir ? "d/drwxrwxrwx" : "r/rrwxrwxrwx";
@@ -247,6 +301,6 @@ int mft_write_csv(const mft_index *ix, rec_read_fn rd, void *ctx, uint32_t rec_s
     }
     (*rows)++;
   }
-  free(buf); free(e); free(path);
+  free(buf); free(e); free(path); free(full);
   return 0;
 }
