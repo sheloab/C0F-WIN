@@ -4,6 +4,8 @@
 #   sh release-win.sh /path/to/c0f-minisign.key
 # Output: release/<version>/
 #   c0f-ntfs-x86_64.exe, c0f-ntfs-i686.exe
+#   minisign/{x86_64,aarch64}/minisign.exe + LICENSE   official minisign 0.12 (author-signed zip, checked here)
+#   VERIFY.md                            how to check the release on a trusted machine
 #   SHA256SUMS (+ SHA256SUMS.minisig)   signed hash list of the files
 #   minisign.pub                         release public key (check it against the published key, not this copy)
 # The build is reproducible: the same source gives the same hashes (see docs/VERIFY.md).
@@ -23,7 +25,23 @@ echo "== 1/3 build"
 sh ./build.sh
 mkdir -p "$OUT"
 cp build/win/c0f-ntfs-x86_64.exe build/win/c0f-ntfs-i686.exe "$OUT/"
-( cd "$OUT" && sha256sum c0f-ntfs-x86_64.exe c0f-ntfs-i686.exe > SHA256SUMS )
+# minisign for Windows (official 0.12 release, unchanged), for checking on the examiner's own machine.
+# Accepted only if its zip carries a valid signature from the minisign author's key.
+MZ=$R/../../src/minisign-0.12-win64.zip; MZS=$R/../../sig/minisign-0.12-win64.zip.minisig
+MSAUTHOR=RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3
+"$MS" -Vm "$MZ" -x "$MZS" -P "$MSAUTHOR" -q || { echo "minisign-0.12-win64.zip: author signature FAILED"; exit 1; }
+T=$OUT/.mz; mkdir -p "$T"; unzip -q "$MZ" -d "$T"
+mkdir -p "$OUT/minisign/x86_64" "$OUT/minisign/aarch64"
+cp "$T/minisign-win64/x86_64/minisign.exe" "$OUT/minisign/x86_64/"; cp "$T/minisign-win64/aarch64/minisign.exe" "$OUT/minisign/aarch64/"
+tar --warning=no-unknown-keyword -xzOf "$R/../../src/minisign-0.12.tar.gz" LICENSE > "$OUT/minisign/LICENSE"
+cat > "$OUT/minisign/README.txt" <<EOF
+minisign 0.12 for Windows, official release by its author (https://github.com/jedisct1/minisign), unchanged.
+Use it on your own trusted examiner machine (Windows 10/11; older Windows needs the Universal C Runtime).
+It is not needed on the machine you collect from. See VERIFY.md.
+EOF
+rm -rf "$T"
+cp docs/VERIFY.md "$OUT/VERIFY.md"
+( cd "$OUT" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS )
 printf 'untrusted comment: C0F release public key\n%s\n' "$OFFICIAL" > "$OUT/minisign.pub"
 
 echo "== 2/3 sign (key password)"

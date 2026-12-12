@@ -10,6 +10,8 @@
  *   c0f-ntfs list   X: <list-file> <out-dir> <log.csv>         list: one "path[|stream]" per line, UTF-8
  *   c0f-ntfs mft    X: <out-dir>                                $MFT copy, then mft.csv + bodyfile parsed FROM THAT COPY
  *   c0f-ntfs usn    X: <out-file>                               $Extend\$UsnJrnl:$J (sparse head skipped)
+ * every command first prints "tool=c0f-ntfs version=.. sha256=.. md5=.. exe=.." (its own program file);
+ * list also writes it as a TOOL row in the log
  * exit codes: 0 ok, 1 partial (see log), 2 usage, 3 volume error
  * SPDX-License-Identifier: MIT OR GPL-2.0-or-later */
 #define WIN32_LEAN_AND_MEAN
@@ -23,7 +25,7 @@
 #include "hash.h"
 #include "copy.h"
 
-#define C0F_NTFS_VERSION "0.2.1"
+#define C0F_NTFS_VERSION "0.2.2"
 #define CHUNK (1u << 20)
 #define PATHMAX 32768
 
@@ -52,6 +54,9 @@ static int vol_read(void *ctx, uint64_t off, void *buf, size_t len) {
 
 static ntfs_vol V;
 static rawvol RV;
+/* own program file: path, size, hashes (filled by self_id at start) */
+static char SELF_SHA[65] = "UNKNOWN", SELF_MD5[33] = "UNKNOWN", SELF_PATH[4 * MAX_PATH] = "UNKNOWN";
+static uint64_t SELF_SIZE;
 static int rec_rd(void *ctx, uint64_t rec, uint8_t *buf) { return ntfs_read_record((ntfs_vol *)ctx, rec, buf); }
 
 static WCHAR *u8w(const char *s) {
@@ -317,6 +322,8 @@ static int cmd_list(const char *drv, const char *listfile, const char *outdir, c
   lg = wfopen_u8(logfile, "ab");
   if (!lg) { fclose(lf); fprintf(stderr, "cannot write %s\n", logfile); return 2; }
   if (newlog) fputs("time_utc,volume,path,stream,output,status,bytes,skipped_sparse_bytes,sha256,md5,error\n", lg);
+  { char tn[64]; snprintf(tn, sizeof tn, "(tool) c0f-ntfs %s", C0F_NTFS_VERSION);   /* one TOOL row per run */
+    log_line(lg, drv, tn, NULL, SELF_PATH, "TOOL", SELF_SIZE, 0, SELF_SHA, SELF_MD5, strcmp(SELF_SHA, "UNKNOWN") ? "" : "cannot read own program file"); }
   if (build_index(&V, &ix)) { fclose(lf); fclose(lg); return 3; }
   memset(&c, 0, sizeof c); c.drv = drv; c.outdir = outdir; c.lg = lg; c.ix = &ix;
   while (fgets(line, sizeof line, lf)) {
@@ -394,6 +401,18 @@ static int cmd_mft(const char *drv, const char *outdir) {
   return rc;
 }
 
+/* Which program ran: its own path and SHA-256/MD5, read from disk at start. Goes into the output so the
+ * examiner can later compare it, on a trusted machine, with the signed SHA256SUMS of the release.
+ * (On a compromised host this line can be faked like any output: it records, the signed list proves.) */
+static void self_id(void) {
+  WCHAR w[MAX_PATH + 1]; DWORD n = GetModuleFileNameW(NULL, w, MAX_PATH + 1);
+  char sha[65], md5[33];
+  if (!n || n > MAX_PATH) return;
+  w[n] = 0;
+  if (!WideCharToMultiByte(CP_UTF8, 0, w, -1, SELF_PATH, (int)sizeof SELF_PATH, NULL, NULL)) { strcpy(SELF_PATH, "UNKNOWN"); return; }
+  if (!hash_file(SELF_PATH, sha, md5, &SELF_SIZE)) { strcpy(SELF_SHA, sha); strcpy(SELF_MD5, md5); }
+}
+
 int wmain(int argc, wchar_t **wargv) {
   int rc;
   char **argv = utf8_argv(argc, wargv);
@@ -401,6 +420,8 @@ int wmain(int argc, wchar_t **wargv) {
     fprintf(stderr, "c0f-ntfs %s - raw read-only NTFS copier\nusage: c0f-ntfs info|copy|list|mft|usn X: ...\n", C0F_NTFS_VERSION);
     return 2;
   }
+  self_id();
+  printf("tool=c0f-ntfs version=%s sha256=%s md5=%s exe=%s\n", C0F_NTFS_VERSION, SELF_SHA, SELF_MD5, SELF_PATH);
   if (open_volume(argv[2])) return 3;
   if (!strcmp(argv[1], "info")) rc = cmd_info();
   else if (!strcmp(argv[1], "copy") && argc >= 5) rc = cmd_copy(argv[2], argv[3], argv[4], argc > 5 ? argv[5] : NULL);
