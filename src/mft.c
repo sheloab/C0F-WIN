@@ -262,15 +262,15 @@ int mft_write_csv(const mft_index *ix, rec_read_fn rd, void *ctx, uint32_t rec_s
                   FILE *csv, FILE *bf, uint64_t *rows, uint64_t *si_lt_fn) {
   uint8_t *buf = (uint8_t *)malloc(rec_size);
   ntfs_entry *e = (ntfs_entry *)malloc(sizeof *e);
-  char *path = (char *)malloc(32768), *full = (char *)malloc(33000);
+  char *path = (char *)malloc(32768), *full = (char *)malloc(33000), *dirp = (char *)malloc(32768);
   char t[8][40];
   uint64_t r;
-  int i;
-  if (!buf || !e || !path || !full) { free(buf); free(e); free(path); free(full); return -1; }
+  int i, pass;
+  if (!buf || !e || !path || !full || !dirp) { free(buf); free(e); free(path); free(full); free(dirp); return -1; }
   *rows = 0; *si_lt_fn = 0;
   fputs("record,sequence,in_use,is_directory,parent_record,parent_sequence,path,name,size,ads_count,"
         "si_created,si_modified,si_mft_modified,si_accessed,fn_created,fn_modified,fn_mft_modified,fn_accessed,"
-        "si_attributes,si_created_before_fn_created,si_created_no_subsecond,hardlink_count,text_formula_escaped\n", csv);
+        "si_attributes,si_created_before_fn_created,si_created_no_subsecond,hardlink_count,text_formula_escaped,extra_link_name\n", csv);
   for (r = 0; r < ix->n; r++) {
     int lt, nosub, esc;
     if (mft_parse_full(ix, rd, ctx, rec_size, r, buf, e) != 0) continue;
@@ -282,25 +282,38 @@ int mft_write_csv(const mft_index *ix, rec_read_fn rd, void *ctx, uint32_t rec_s
     lt = e->has_si && e->has_fn && e->si[0] && e->fn[0] && e->si[0] < e->fn[0];
     nosub = e->has_si && e->si[0] && (e->si[0] % 10000000ull) == 0;
     if (lt) (*si_lt_fn)++;
-    fprintf(csv, "%llu,%llu,%d,%d,%llu,%llu,", (unsigned long long)r, (unsigned long long)e->seq, e->in_use, e->is_dir,
-            (unsigned long long)e->parent, (unsigned long long)e->parent_seq);
-    esc = csv_field(csv, full); fputc(',', csv); esc |= csv_field(csv, e->name);
-    fprintf(csv, ",%llu,%d", (unsigned long long)e->size, e->ads_count);
-    for (i = 0; i < 8; i++) fprintf(csv, ",%s", t[i]);
-    fprintf(csv, ",0x%08x,%d,%d,%d,%d\n", (unsigned)e->si_attr, lt, nosub, e->nlinks + e->links_dropped, esc);
-    if (bf) {
-      /* TSK 3.x bodyfile: MD5|name|inode|mode|UID|GID|size|atime|mtime|ctime|crtime */
-      const char *mode = e->is_dir ? "d/drwxrwxrwx" : "r/rrwxrwxrwx";
-      fprintf(bf, "0|%s%s|%llu-128-%llu|%s|0|0|%llu|%lld|%lld|%lld|%lld\n", full, e->in_use ? "" : " (deleted)",
-              (unsigned long long)r, (unsigned long long)e->seq, mode, (unsigned long long)e->size,
-              ft_unix(e->si[3]), ft_unix(e->si[1]), ft_unix(e->si[2]), ft_unix(e->si[0]));
-      if (e->has_fn)
-        fprintf(bf, "0|%s ($FILE_NAME)|%llu-48-%llu|%s|0|0|%llu|%lld|%lld|%lld|%lld\n", full, (unsigned long long)r,
-                (unsigned long long)e->seq, mode, (unsigned long long)e->size, ft_unix(e->fn[3]), ft_unix(e->fn[1]),
-                ft_unix(e->fn[2]), ft_unix(e->fn[0]));
+    /* one row per name: pass -1 = the primary name, pass k = hard link k (a file such as C:\Windows\System32\cmd.exe is usually a
+       hard link of a WinSxS file: without these rows the System32 names would not be listed at all) */
+    for (pass = -1; pass < (e->has_fn ? e->nlinks : 0); pass++) {
+      const char *nm = e->name; uint64_t par = e->parent, pseq = e->parent_seq; int extra = 0;
+      if (pass >= 0) {
+        const ntfs_link *lk = &e->links[pass];
+        if (lk->parent == e->parent && !strcmp(lk->name, e->name)) continue;     /* the primary name again */
+        if (mft_path(ix, lk->parent, dirp, 32768)) strcpy(dirp, "\\$PathTooLong");
+        { size_t dl = strlen(dirp); snprintf(path, 32768, "%s%s%s", dirp, (dl && dirp[dl - 1] == '\\') ? "" : "\\", lk->name); }
+        snprintf(full, 33000, "%s%s", drive ? drive : "", path);
+        nm = lk->name; par = lk->parent; pseq = lk->parent_seq; extra = 1;
+      }
+      fprintf(csv, "%llu,%llu,%d,%d,%llu,%llu,", (unsigned long long)r, (unsigned long long)e->seq, e->in_use, e->is_dir,
+              (unsigned long long)par, (unsigned long long)pseq);
+      esc = csv_field(csv, full); fputc(',', csv); esc |= csv_field(csv, nm);
+      fprintf(csv, ",%llu,%d", (unsigned long long)e->size, e->ads_count);
+      for (i = 0; i < 8; i++) fprintf(csv, ",%s", t[i]);
+      fprintf(csv, ",0x%08x,%d,%d,%d,%d,%d\n", (unsigned)e->si_attr, lt, nosub, e->nlinks + e->links_dropped, esc, extra);
+      if (bf) {
+        /* TSK 3.x bodyfile: MD5|name|inode|mode|UID|GID|size|atime|mtime|ctime|crtime */
+        const char *mode = e->is_dir ? "d/drwxrwxrwx" : "r/rrwxrwxrwx";
+        fprintf(bf, "0|%s%s|%llu-128-%llu|%s|0|0|%llu|%lld|%lld|%lld|%lld\n", full, e->in_use ? "" : " (deleted)",
+                (unsigned long long)r, (unsigned long long)e->seq, mode, (unsigned long long)e->size,
+                ft_unix(e->si[3]), ft_unix(e->si[1]), ft_unix(e->si[2]), ft_unix(e->si[0]));
+        if (e->has_fn)
+          fprintf(bf, "0|%s ($FILE_NAME)|%llu-48-%llu|%s|0|0|%llu|%lld|%lld|%lld|%lld\n", full, (unsigned long long)r,
+                  (unsigned long long)e->seq, mode, (unsigned long long)e->size, ft_unix(e->fn[3]), ft_unix(e->fn[1]),
+                  ft_unix(e->fn[2]), ft_unix(e->fn[0]));
+      }
+      (*rows)++;
     }
-    (*rows)++;
   }
-  free(buf); free(e); free(path); free(full);
+  free(buf); free(e); free(path); free(full); free(dirp);
   return 0;
 }

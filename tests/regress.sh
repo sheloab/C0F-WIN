@@ -50,7 +50,10 @@ ok "$($D "$W/f.img" sha '\ÜNÏCÖDÉ_ФАЙЛ.txt' | head -1)" "$(printf 'u\n' 
 ok "$($D "$W/f.img" sha '\WINDOWS\system32\CMD.exe' | head -1)" "$(printf 'hardlink\n' | sha256sum | cut -c1-64)" "second hard link name"
 $D "$W/f.img" csv "$W/f.csv" >/dev/null
 ok "$(grep -c "\"'=HYPERLINK" "$W/f.csv")" "1" "CSV formula name escaped"
-ok "$(grep 'cmd.exe"' "$W/f.csv" | head -1 | awk -F, '{print $(NF-1)}')" "2" "hardlink_count"
+ok "$(grep 'cmd.exe"' "$W/f.csv" | head -1 | awk -F, '{print $(NF-2)}')" "2" "hardlink_count"
+ok "$(grep -c 'cmd.exe"' "$W/f.csv")" "2" "hard link: every name has its own CSV row"
+ok "$(grep -c '\\Windows\\System32\\cmd.exe"' "$W/f.csv")" "1" "hard link: second name path listed"
+ok "$(grep 'cmd.exe"' "$W/f.csv" | awk -F, '{print $NF}' | sort | tr '\n' ' ')" "0 1 " "hard link: extra_link_name flag 0 and 1"
 $D "$W/f.img" mftcopy "$W/m.copy" >/dev/null; $D "$W/f.img" mftcsv "$W/m.copy" "$W/c.csv" >/dev/null
 ok "$(cmp -s "$W/f.csv" "$W/c.csv" && echo same)" "same" "mft.csv from the \$MFT copy = from the volume"
 ok "$($D "$W/f.img" copytest '\big.bin' "$W/o" - 5000000 0 | grep -o 'status=[A-Z]*')" "status=FAIL" "write error is a FAIL"

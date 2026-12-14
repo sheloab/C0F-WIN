@@ -38,7 +38,7 @@ Any failure: do not use the files.
 
 Every c0f-ntfs run starts with one line naming the program that ran and its own hash:
 
-    tool=c0f-ntfs version=0.2.2 sha256=<hex> md5=<hex> exe=<path>
+    tool=c0f-ntfs version=0.2.3 sha256=<hex> md5=<hex> exe=<path>
 
 `list` also writes it as the first row with status `TOOL` in its log CSV.
 After the collection, on your examiner machine, compare that `sha256` with the signed `SHA256SUMS`.
