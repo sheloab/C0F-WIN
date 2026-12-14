@@ -45,7 +45,10 @@ static programs, no dependency on the programs of the machine under examination.
 * event logs (EVTX/EVT), registry hives, Prefetch, LNK, SRUM, WebCache, Windows Search: raw copy first, parsed CSV beside it
 * server logs: IIS, databases, WordPress, Docker; Kubernetes on Windows worker nodes
 * RAM image and optional per-process memory dump
-* one AES-256 encrypted archive, signed kit file list checked at start (same official key as the Linux kit)
+* result: one AES-256 encrypted 7-Zip archive with encrypted file names, named and protected exactly like the Linux kit:
+  `<HOST>_<IP>_<DD-Mon-YYYY>_<HH-MM-SS>-<fraction>_UTC<offset>.7z`, default password = the short host name
+  (`--password` or `--password-prompt` to choose one), with `.report.txt`, `.custody.txt` and `.sha256` beside it
+* the kit verifies its own signed file list at start (same official key as the Linux kit)
 
 ## Download and verify
 
