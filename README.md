@@ -1,0 +1,73 @@
+# Corpus-0mnia Forensics (C0F) for Windows
+
+The Windows side of **C0F**, the portable live-response evidence collector (Linux version:
+[Corpus-0mnia-Forensics](https://github.com/sheloab/Corpus-0mnia-Forensics)).
+
+**Status: early.** Only the first component exists and is released: `c0f-ntfs`, a raw, read-only NTFS reader.
+The full collector (`c0f.exe`: catalog-driven collection, chain of custody, encrypted archive, RAM image)
+is **not built yet**. Do not expect the one-command run of the Linux kit here.
+
+## c0f-ntfs
+
+Opens the volume (`\\.\X:`) read-only and copies files straight from the NTFS structures, so files that Windows
+keeps locked (registry hives, event logs, `$MFT`, `$UsnJrnl`, `pagefile.sys`) can be collected without any Windows tool.
+
+| Command | What it does |
+|---|---|
+| `c0f-ntfs info X:` | volume details |
+| `c0f-ntfs copy X: <path-in-volume> <out-file> [stream]` | copy one file (or one alternate data stream) |
+| `c0f-ntfs list X: <list-file> <out-dir> <log.csv>` | copy every path in a list (one `path[\|stream]` per line, UTF-8), with a log |
+| `c0f-ntfs mft X: <out-dir>` | copy `$MFT`, then write `mft.csv` and a bodyfile **from that copy** (every hard-link name gets a row) |
+| `c0f-ntfs usn X: <out-file>` | copy `$Extend\$UsnJrnl:$J` (sparse head skipped) |
+
+- Every file is hashed (SHA-256 + MD5) while reading and verified after writing; nothing is ever written to the examined volume.
+- Every run starts with a `tool=` line naming the program and its own hash, to compare with the signed `SHA256SUMS`.
+- Exit codes: `0` ok, `1` partial (see the log), `2` usage, `3` volume error.
+- Static programs for x86_64 and i686; only `KERNEL32.DLL` and `MSVCRT.DLL` are imported (checked at build time).
+- Hostile or damaged records are bounds-checked and must not crash the program (fuzz tests in `tests/`).
+
+**Tested on:** Windows Server 2022 (real volume, both programs) and Wine. On Server 2022 copies equal Windows' own SHA-256
+for normal files, hard links, sparse files, alternate data streams, Unicode names and a 334-character path;
+locked registry hives, event logs and `pagefile.sys` copy.
+**Not tested:** Windows 10/11 clients, Windows 7/XP, Server 2003-2019 and 2025, ARM. The source targets XP/2003 and later,
+but nothing is claimed that was not run.
+
+## Download and verify
+
+1. Download from **Releases**: the zip (everything in one folder), or the loose files.
+2. **Verify on your own workstation** before use: see [docs/VERIFY.md](docs/VERIFY.md).
+
+       minisign -Vm SHA256SUMS -P RWTFlf0U9/S2PXk4OI50uQVSJDMd8eMj4fzXLKRv9IpU8ux5DvRQpr5p
+       sha256sum -c SHA256SUMS
+
+3. Run `c0f-ntfs-x86_64.exe` (or `-i686`) from an elevated prompt on the target; write the output to external media.
+
+## Official release key
+
+    RWTFlf0U9/S2PXk4OI50uQVSJDMd8eMj4fzXLKRv9IpU8ux5DvRQpr5p   (minisign, key id 3DB6F4F714FD95C5)
+
+Same key as the Linux kit. Anyone may build and sign their own copy (open license); only this key identifies an official C0F release.
+
+**Authorized use only.** Copies of registry hives and `$MFT` contain password hashes and personal data.
+
+## Repository layout
+
+| Path | Content |
+|---|---|
+| `src/` | `c0f_ntfs.c` (commands), `ntfs.c` (on-disk structures), `mft.c` ($MFT parse, CSV, bodyfile), `copy.c`, `hash.c` |
+| `tests/` | `regress.sh` (31 checks), `validate_images.py`, `guard_fuzz.c`, `guard_runs.c`, `ntfs_dump.c` |
+| `build.sh` | builds both programs (reproducible: same source, same bytes) |
+| `release-win.sh` | assembles and signs a release (needs the official secret key, held by the maintainer) |
+| `vendor/minisign/` | official minisign 0.12 programs (author-signed, unchanged, under their own ISC license) |
+| `docs/VERIFY.md` | how to check that a release is genuine |
+
+## Build from source
+
+Needs Debian/Ubuntu with `gcc-mingw-w64-x86-64-win32` and `gcc-mingw-w64-i686-win32`.
+
+    sh build.sh                 # -> build/win/c0f-ntfs-{x86_64,i686}.exe + SHA256SUMS
+    sh tests/regress.sh WORKDIR # 31 regression checks on generated NTFS images; needs mkntfs, ntfs-3g, ntfscat, python3, zig or another C compiler
+
+## License
+
+MIT OR GPL-2.0-or-later, your choice: see [LICENSE](LICENSE). Bundled minisign: ISC (`vendor/minisign/LICENSE`).
