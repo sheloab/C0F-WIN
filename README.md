@@ -77,6 +77,8 @@ Same key as the Linux kit. Anyone may build and sign their own copy (open licens
 | `build.sh` | builds both programs (reproducible: same source, same bytes) |
 | `release-win.sh` | assembles and signs a release (needs the official secret key, held by the maintainer) |
 | `vendor/minisign/` | official minisign 0.12 programs (author-signed, unchanged, under their own ISC license) |
+| `docs/GUIDE.md` | step by step with real output, reading the result, errors and exit codes, limits |
+| `docs/REFERENCE.md` | every command, output files, `mft.csv` and log columns, exit codes |
 | `docs/VERIFY.md` | how to check that a release is genuine |
 | `docs/DEMO.md`, `docs/demo.svg`, `demo/` | recorded demo run (real output) and the script that builds the transcript and animation |
 
