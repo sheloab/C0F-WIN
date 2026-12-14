@@ -29,8 +29,19 @@ keeps locked (registry hives, event logs, `$MFT`, `$UsnJrnl`, `pagefile.sys`) ca
 **Tested on:** Windows Server 2022 (real volume, both programs) and Wine. On Server 2022 copies equal Windows' own SHA-256
 for normal files, hard links, sparse files, alternate data streams, Unicode names and a 334-character path;
 locked registry hives, event logs and `pagefile.sys` copy.
-**Not tested:** Windows 10/11 clients, Windows 7/XP, Server 2003-2019 and 2025, ARM. The source targets XP/2003 and later,
-but nothing is claimed that was not run.
+
+## What C0F for Windows will become
+
+`c0f-ntfs` is the first building block of a collector like the Linux kit: one folder, one command, own trusted
+static programs, no dependency on the programs of the machine under examination. Planned (design stage, not released):
+
+* `c0f.exe` launcher and core: catalog-driven collection in order of volatility, per-item time limits, failures and
+  not-collected lists, chain of custody, tools-used list, disk-space estimate before the run
+* live data: processes, network, services, users, scheduled tasks, installed and portable programs, registry
+* event logs (EVTX/EVT), registry hives, Prefetch, LNK, SRUM, WebCache, Windows Search: raw copy first, parsed CSV beside it
+* server logs: IIS, databases, WordPress, Docker; Kubernetes on Windows worker nodes
+* RAM image and optional per-process memory dump
+* one AES-256 encrypted archive, signed kit file list checked at start (same official key as the Linux kit)
 
 ## Download and verify
 
