@@ -1,0 +1,6 @@
+tool=c0f-ntfs version=0.2.3 sha256=fe329bef8587a51a87ea980006090fcaf0371f002e25ea4b24a237fb8aa4f155 md5=0c31a641471618fbc6df28b486eeb6b9 exe=C:\c0f\c0f-ntfs-x86_64.exe
+C:\Windows\System32\config\SYSTEM -> C:\demo-out\SYSTEM
+size=13893632 skipped_sparse=0
+sha256=3d68ab6b5e4f0e7c950fc39146d4c4475cd2b0b174293cafe96061f280b26f6a
+md5=b2e77cb3dbdfe5b09073ff76c26cc3f8
+exit 0

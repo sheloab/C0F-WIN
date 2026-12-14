@@ -1,0 +1,13 @@
+copied=3 failed=0 not_found=1
+exit 0
+
+path                                      status    bytes   
+----                                      ------    -----   
+(tool) c0f-ntfs 0.2.3                     TOOL      91136   
+\Windows\System32\config\SOFTWARE         OK        72351744
+\Windows\System32\winevt\Logs\System.evtx OK        1118208 
+\Windows\System32\cmd.exe                 OK        331776  
+\Users\Public\missing-file.txt            NOT_FOUND 0       
+
+
+

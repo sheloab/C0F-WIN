@@ -26,6 +26,10 @@ keeps locked (registry hives, event logs, `$MFT`, `$UsnJrnl`, `pagefile.sys`) ca
 - Static programs for x86_64 and i686; only `KERNEL32.DLL` and `MSVCRT.DLL` are imported (checked at build time).
 - Hostile or damaged records are bounds-checked and must not crash the program (fuzz tests in `tests/`).
 
+![c0f-ntfs demo run](docs/demo.svg)
+
+*A real run on a Windows Server 2022 volume: [docs/DEMO.md](docs/DEMO.md) has the full transcript.*
+
 **Tested on:** Windows Server 2022 (real volume, both programs) and Wine. On Server 2022 copies equal Windows' own SHA-256
 for normal files, hard links, sparse files, alternate data streams, Unicode names and a 334-character path;
 locked registry hives, event logs and `pagefile.sys` copy.
@@ -71,6 +75,7 @@ Same key as the Linux kit. Anyone may build and sign their own copy (open licens
 | `release-win.sh` | assembles and signs a release (needs the official secret key, held by the maintainer) |
 | `vendor/minisign/` | official minisign 0.12 programs (author-signed, unchanged, under their own ISC license) |
 | `docs/VERIFY.md` | how to check that a release is genuine |
+| `docs/DEMO.md`, `docs/demo.svg`, `demo/` | recorded demo run (real output) and the script that builds the transcript and animation |
 
 ## Build from source
 

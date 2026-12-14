@@ -1,0 +1,6 @@
+$MFT -> C:\demo-out\mft\C_$MFT
+size=101187584
+sha256=7f395f84f4c2329bc42b1cbc9fdae0860bb27c54466b2b41e369f4febc6eb8c5
+md5=08bc0940c5428cb0349e7d73e1abf418
+mft_rows=125566 si_created_before_fn_created=91662 extension_linked_bases=2870 unreadable=0 corrupt=0
+exit 0

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1268" viewBox="0 0 980 1268">
+<style>.c{fill:#8b949e}.p{fill:#7ee787}.o{fill:#c9d1d9}text{font:13px ui-monospace,Consolas,monospace;white-space:pre}@keyframes a0{0%,2.91%{opacity:0}2.92%,96%{opacity:1}100%{opacity:0}}.l0{opacity:0;animation:a0 17.2s infinite}@keyframes a1{0%,6.99%{opacity:0}7.00%,96%{opacity:1}100%{opacity:0}}.l1{opacity:0;animation:a1 17.2s infinite}@keyframes a2{0%,7.51%{opacity:0}7.52%,96%{opacity:1}100%{opacity:0}}.l2{opacity:0;animation:a2 17.2s infinite}@keyframes a3{0%,8.04%{opacity:0}8.05%,96%{opacity:1}100%{opacity:0}}.l3{opacity:0;animation:a3 17.2s infinite}@keyframes a4{0%,8.56%{opacity:0}8.57%,96%{opacity:1}100%{opacity:0}}.l4{opacity:0;animation:a4 17.2s infinite}@keyframes a5{0%,9.09%{opacity:0}9.10%,96%{opacity:1}100%{opacity:0}}.l5{opacity:0;animation:a5 17.2s infinite}@keyframes a6{0%,9.61%{opacity:0}9.62%,96%{opacity:1}100%{opacity:0}}.l6{opacity:0;animation:a6 17.2s infinite}@keyframes a7{0%,10.13%{opacity:0}10.14%,96%{opacity:1}100%{opacity:0}}.l7{opacity:0;animation:a7 17.2s infinite}@keyframes a8{0%,10.66%{opacity:0}10.67%,96%{opacity:1}100%{opacity:0}}.l8{opacity:0;animation:a8 17.2s infinite}@keyframes a9{0%,11.18%{opacity:0}11.19%,96%{opacity:1}100%{opacity:0}}.l9{opacity:0;animation:a9 17.2s infinite}@keyframes a10{0%,11.71%{opacity:0}11.72%,96%{opacity:1}100%{opacity:0}}.l10{opacity:0;animation:a10 17.2s infinite}@keyframes a11{0%,12.23%{opacity:0}12.24%,96%{opacity:1}100%{opacity:0}}.l11{opacity:0;animation:a11 17.2s infinite}@keyframes a12{0%,12.75%{opacity:0}12.76%,96%{opacity:1}100%{opacity:0}}.l12{opacity:0;animation:a12 17.2s infinite}@keyframes a13{0%,13.28%{opacity:0}13.29%,96%{opacity:1}100%{opacity:0}}.l13{opacity:0;animation:a13 17.2s infinite}@keyframes a14{0%,13.80%{opacity:0}13.81%,96%{opacity:1}100%{opacity:0}}.l14{opacity:0;animation:a14 17.2s infinite}@keyframes a15{0%,16.72%{opacity:0}16.73%,96%{opacity:1}100%{opacity:0}}.l15{opacity:0;animation:a15 17.2s infinite}@keyframes a16{0%,20.79%{opacity:0}20.80%,96%{opacity:1}100%{opacity:0}}.l16{opacity:0;animation:a16 17.2s infinite}@keyframes a17{0%,21.32%{opacity:0}21.33%,96%{opacity:1}100%{opacity:0}}.l17{opacity:0;animation:a17 17.2s infinite}@keyframes a18{0%,21.84%{opacity:0}21.85%,96%{opacity:1}100%{opacity:0}}.l18{opacity:0;animation:a18 17.2s infinite}@keyframes a19{0%,22.36%{opacity:0}22.37%,96%{opacity:1}100%{opacity:0}}.l19{opacity:0;animation:a19 17.2s infinite}@keyframes a20{0%,22.89%{opacity:0}22.90%,96%{opacity:1}100%{opacity:0}}.l20{opacity:0;animation:a20 17.2s infinite}@keyframes a21{0%,23.41%{opacity:0}23.42%,96%{opacity:1}100%{opacity:0}}.l21{opacity:0;animation:a21 17.2s infinite}@keyframes a22{0%,23.94%{opacity:0}23.95%,96%{opacity:1}100%{opacity:0}}.l22{opacity:0;animation:a22 17.2s infinite}@keyframes a23{0%,24.46%{opacity:0}24.47%,96%{opacity:1}100%{opacity:0}}.l23{opacity:0;animation:a23 17.2s infinite}@keyframes a24{0%,27.37%{opacity:0}27.38%,96%{opacity:1}100%{opacity:0}}.l24{opacity:0;animation:a24 17.2s infinite}@keyframes a25{0%,31.45%{opacity:0}31.46%,96%{opacity:1}100%{opacity:0}}.l25{opacity:0;animation:a25 17.2s infinite}@keyframes a26{0%,31.97%{opacity:0}31.98%,96%{opacity:1}100%{opacity:0}}.l26{opacity:0;animation:a26 17.2s infinite}@keyframes a27{0%,32.50%{opacity:0}32.51%,96%{opacity:1}100%{opacity:0}}.l27{opacity:0;animation:a27 17.2s infinite}@keyframes a28{0%,33.02%{opacity:0}33.03%,96%{opacity:1}100%{opacity:0}}.l28{opacity:0;animation:a28 17.2s infinite}@keyframes a29{0%,33.55%{opacity:0}33.56%,96%{opacity:1}100%{opacity:0}}.l29{opacity:0;animation:a29 17.2s infinite}@keyframes a30{0%,34.07%{opacity:0}34.08%,96%{opacity:1}100%{opacity:0}}.l30{opacity:0;animation:a30 17.2s infinite}@keyframes a31{0%,34.60%{opacity:0}34.61%,96%{opacity:1}100%{opacity:0}}.l31{opacity:0;animation:a31 17.2s infinite}@keyframes a32{0%,35.12%{opacity:0}35.13%,96%{opacity:1}100%{opacity:0}}.l32{opacity:0;animation:a32 17.2s infinite}@keyframes a33{0%,38.03%{opacity:0}38.04%,96%{opacity:1}100%{opacity:0}}.l33{opacity:0;animation:a33 17.2s infinite}@keyframes a34{0%,42.11%{opacity:0}42.12%,96%{opacity:1}100%{opacity:0}}.l34{opacity:0;animation:a34 17.2s infinite}@keyframes a35{0%,42.63%{opacity:0}42.64%,96%{opacity:1}100%{opacity:0}}.l35{opacity:0;animation:a35 17.2s infinite}@keyframes a36{0%,43.16%{opacity:0}43.17%,96%{opacity:1}100%{opacity:0}}.l36{opacity:0;animation:a36 17.2s infinite}@keyframes a37{0%,43.68%{opacity:0}43.69%,96%{opacity:1}100%{opacity:0}}.l37{opacity:0;animation:a37 17.2s infinite}@keyframes a38{0%,44.21%{opacity:0}44.22%,96%{opacity:1}100%{opacity:0}}.l38{opacity:0;animation:a38 17.2s infinite}@keyframes a39{0%,44.73%{opacity:0}44.74%,96%{opacity:1}100%{opacity:0}}.l39{opacity:0;animation:a39 17.2s infinite}@keyframes a40{0%,45.25%{opacity:0}45.26%,96%{opacity:1}100%{opacity:0}}.l40{opacity:0;animation:a40 17.2s infinite}@keyframes a41{0%,45.78%{opacity:0}45.79%,96%{opacity:1}100%{opacity:0}}.l41{opacity:0;animation:a41 17.2s infinite}@keyframes a42{0%,46.30%{opacity:0}46.31%,96%{opacity:1}100%{opacity:0}}.l42{opacity:0;animation:a42 17.2s infinite}@keyframes a43{0%,46.83%{opacity:0}46.84%,96%{opacity:1}100%{opacity:0}}.l43{opacity:0;animation:a43 17.2s infinite}@keyframes a44{0%,47.35%{opacity:0}47.36%,96%{opacity:1}100%{opacity:0}}.l44{opacity:0;animation:a44 17.2s infinite}@keyframes a45{0%,50.26%{opacity:0}50.27%,96%{opacity:1}100%{opacity:0}}.l45{opacity:0;animation:a45 17.2s infinite}@keyframes a46{0%,54.34%{opacity:0}54.35%,96%{opacity:1}100%{opacity:0}}.l46{opacity:0;animation:a46 17.2s infinite}@keyframes a47{0%,54.86%{opacity:0}54.87%,96%{opacity:1}100%{opacity:0}}.l47{opacity:0;animation:a47 17.2s infinite}@keyframes a48{0%,55.39%{opacity:0}55.40%,96%{opacity:1}100%{opacity:0}}.l48{opacity:0;animation:a48 17.2s infinite}@keyframes a49{0%,55.91%{opacity:0}55.92%,96%{opacity:1}100%{opacity:0}}.l49{opacity:0;animation:a49 17.2s infinite}@keyframes a50{0%,56.44%{opacity:0}56.45%,96%{opacity:1}100%{opacity:0}}.l50{opacity:0;animation:a50 17.2s infinite}@keyframes a51{0%,56.96%{opacity:0}56.97%,96%{opacity:1}100%{opacity:0}}.l51{opacity:0;animation:a51 17.2s infinite}@keyframes a52{0%,57.48%{opacity:0}57.49%,96%{opacity:1}100%{opacity:0}}.l52{opacity:0;animation:a52 17.2s infinite}@keyframes a53{0%,58.01%{opacity:0}58.02%,96%{opacity:1}100%{opacity:0}}.l53{opacity:0;animation:a53 17.2s infinite}@keyframes a54{0%,60.92%{opacity:0}60.93%,96%{opacity:1}100%{opacity:0}}.l54{opacity:0;animation:a54 17.2s infinite}@keyframes a55{0%,65.00%{opacity:0}65.01%,96%{opacity:1}100%{opacity:0}}.l55{opacity:0;animation:a55 17.2s infinite}@keyframes a56{0%,65.52%{opacity:0}65.53%,96%{opacity:1}100%{opacity:0}}.l56{opacity:0;animation:a56 17.2s infinite}@keyframes a57{0%,66.05%{opacity:0}66.06%,96%{opacity:1}100%{opacity:0}}.l57{opacity:0;animation:a57 17.2s infinite}@keyframes a58{0%,66.57%{opacity:0}66.58%,96%{opacity:1}100%{opacity:0}}.l58{opacity:0;animation:a58 17.2s infinite}@keyframes a59{0%,69.48%{opacity:0}69.49%,96%{opacity:1}100%{opacity:0}}.l59{opacity:0;animation:a59 17.2s infinite}@keyframes a60{0%,73.56%{opacity:0}73.57%,96%{opacity:1}100%{opacity:0}}.l60{opacity:0;animation:a60 17.2s infinite}@keyframes a61{0%,74.08%{opacity:0}74.09%,96%{opacity:1}100%{opacity:0}}.l61{opacity:0;animation:a61 17.2s infinite}@keyframes a62{0%,74.61%{opacity:0}74.62%,96%{opacity:1}100%{opacity:0}}.l62{opacity:0;animation:a62 17.2s infinite}@keyframes a63{0%,75.13%{opacity:0}75.14%,96%{opacity:1}100%{opacity:0}}.l63{opacity:0;animation:a63 17.2s infinite}@keyframes a64{0%,75.66%{opacity:0}75.67%,96%{opacity:1}100%{opacity:0}}.l64{opacity:0;animation:a64 17.2s infinite}@keyframes a65{0%,76.18%{opacity:0}76.19%,96%{opacity:1}100%{opacity:0}}.l65{opacity:0;animation:a65 17.2s infinite}@keyframes a66{0%,76.70%{opacity:0}76.71%,96%{opacity:1}100%{opacity:0}}.l66{opacity:0;animation:a66 17.2s infinite}</style>
+<rect width="100%" height="100%" rx="8" fill="#0d1117"/>
+<text class="c l0" x="16" y="30"># Volume facts</text>
+<text class="p l1" x="16" y="48">PS C:\c0f&gt; .\c0f-ntfs-x86_64.exe info C:</text>
+<text class="o l2" x="16" y="66">tool=c0f-ntfs version=0.2.3 sha256=fe329bef8587a51a87ea980006090fcaf0371f002e25ea4b24a237fb8aa4f155 md5=0c31a641471...</text>
+<text class="o l3" x="16" y="84">bytes_per_sector=512</text>
+<text class="o l4" x="16" y="102">cluster_size=4096</text>
+<text class="o l5" x="16" y="120">mft_record_size=1024</text>
+<text class="o l6" x="16" y="138">mft_lcn=786432</text>
+<text class="o l7" x="16" y="156">mft_size=101187584</text>
+<text class="o l8" x="16" y="174">mft_records=98816</text>
+<text class="o l9" x="16" y="192">mft_runs=1</text>
+<text class="o l10" x="16" y="210">mft_incomplete=0</text>
+<text class="o l11" x="16" y="228">upcase_loaded=1</text>
+<text class="o l12" x="16" y="246">volume_serial=26362C83362C55D9</text>
+<text class="o l13" x="16" y="264">exit 0</text>
+<text class="o l14" x="16" y="282"></text>
+<text class="c l15" x="16" y="300"># Copy a locked registry hive (Windows cannot copy SYSTEM while it runs)</text>
+<text class="p l16" x="16" y="318">PS C:\c0f&gt; .\c0f-ntfs-x86_64.exe copy C: \Windows\System32\config\SYSTEM C:\demo-out\SYSTEM</text>
+<text class="o l17" x="16" y="336">tool=c0f-ntfs version=0.2.3 sha256=fe329bef8587a51a87ea980006090fcaf0371f002e25ea4b24a237fb8aa4f155 md5=0c31a641471...</text>
+<text class="o l18" x="16" y="354">C:\Windows\System32\config\SYSTEM -&gt; C:\demo-out\SYSTEM</text>
+<text class="o l19" x="16" y="372">size=13893632 skipped_sparse=0</text>
+<text class="o l20" x="16" y="390">sha256=3d68ab6b5e4f0e7c950fc39146d4c4475cd2b0b174293cafe96061f280b26f6a</text>
+<text class="o l21" x="16" y="408">md5=b2e77cb3dbdfe5b09073ff76c26cc3f8</text>
+<text class="o l22" x="16" y="426">exit 0</text>
+<text class="o l23" x="16" y="444"></text>
+<text class="c l24" x="16" y="462"># Same method on a normal file, compared with the hash Windows computes</text>
+<text class="p l25" x="16" y="480">PS C:\c0f&gt; .\c0f-ntfs-x86_64.exe copy C: \Windows\System32\cmd.exe C:\demo-out\cmd.exe</text>
+<text class="o l26" x="16" y="498">C:\Windows\System32\cmd.exe -&gt; C:\demo-out\cmd.exe</text>
+<text class="o l27" x="16" y="516">size=331776 skipped_sparse=0</text>
+<text class="o l28" x="16" y="534">sha256=eb71ea69dd19f728ab9240565e8c7efb59821e19e3788e289301e1e74940c208</text>
+<text class="o l29" x="16" y="552">md5=e7a6b1f51efb405287a8048cfa4690f4</text>
+<text class="o l30" x="16" y="570">exit 0</text>
+<text class="o l31" x="16" y="588">Windows says: eb71ea69dd19f728ab9240565e8c7efb59821e19e3788e289301e1e74940c208</text>
+<text class="o l32" x="16" y="606"></text>
+<text class="c l33" x="16" y="624"># Copy a list of files with one log; a missing file is logged, not fatal</text>
+<text class="p l34" x="16" y="642">PS C:\c0f&gt; .\c0f-ntfs-x86_64.exe list C: C:\demo-out\list.txt C:\demo-out\files C:\demo-out\log.csv</text>
+<text class="o l35" x="16" y="660">copied=3 failed=0 not_found=1</text>
+<text class="o l36" x="16" y="678">exit 0</text>
+<text class="o l37" x="16" y="696">path                                      status    bytes   </text>
+<text class="o l38" x="16" y="714">----                                      ------    -----   </text>
+<text class="o l39" x="16" y="732">(tool) c0f-ntfs 0.2.3                     TOOL      91136   </text>
+<text class="o l40" x="16" y="750">\Windows\System32\config\SOFTWARE         OK        72351744</text>
+<text class="o l41" x="16" y="768">\Windows\System32\winevt\Logs\System.evtx OK        1118208 </text>
+<text class="o l42" x="16" y="786">\Windows\System32\cmd.exe                 OK        331776  </text>
+<text class="o l43" x="16" y="804">\Users\Public\missing-file.txt            NOT_FOUND 0       </text>
+<text class="o l44" x="16" y="822"></text>
+<text class="c l45" x="16" y="840"># Copy $MFT and parse it (mft.csv and bodyfile come from the copy)</text>
+<text class="p l46" x="16" y="858">PS C:\c0f&gt; .\c0f-ntfs-x86_64.exe mft C: C:\demo-out\mft</text>
+<text class="o l47" x="16" y="876">$MFT -&gt; C:\demo-out\mft\C_$MFT</text>
+<text class="o l48" x="16" y="894">size=101187584</text>
+<text class="o l49" x="16" y="912">sha256=7f395f84f4c2329bc42b1cbc9fdae0860bb27c54466b2b41e369f4febc6eb8c5</text>
+<text class="o l50" x="16" y="930">md5=08bc0940c5428cb0349e7d73e1abf418</text>
+<text class="o l51" x="16" y="948">mft_rows=125566 si_created_before_fn_created=91662 extension_linked_bases=2870 unreadable=0 corrupt=0</text>
+<text class="o l52" x="16" y="966">exit 0</text>
+<text class="o l53" x="16" y="984"></text>
+<text class="c l54" x="16" y="1002"># Every hard-link name has its own row (extra_link_name = 1); 5 of the 24 columns of that mft.csv row are shown</text>
+<text class="p l55" x="16" y="1020">PS C:\c0f&gt; Select-String -SimpleMatch &quot;\Windows\System32\notepad.exe&quot; C:\demo-out\mft\C_mft.csv</text>
+<text class="o l56" x="16" y="1038">record  path                                  size    hardlink_count  extra_link_name</text>
+<text class="o l57" x="16" y="1056">23515   C:\Windows\System32\notepad.exe       225280  3               1</text>
+<text class="o l58" x="16" y="1074"></text>
+<text class="c l59" x="16" y="1092"># Copy the USN journal</text>
+<text class="p l60" x="16" y="1110">PS C:\c0f&gt; .\c0f-ntfs-x86_64.exe usn C: C:\demo-out\usn.bin</text>
+<text class="o l61" x="16" y="1128">C:\$Extend\$UsnJrnl:$J -&gt; C:\demo-out\usn.bin</text>
+<text class="o l62" x="16" y="1146">size=4923344 skipped_sparse=0</text>
+<text class="o l63" x="16" y="1164">sha256=03b5d75b35b6ce119c098b4c6b6cbfe69c0113dd396afed910b6c636ae80e59a</text>
+<text class="o l64" x="16" y="1182">md5=79abd51f20449d7f1aa5d6b4818cfc0e</text>
+<text class="o l65" x="16" y="1200">exit 0</text>
+<text class="o l66" x="16" y="1218"></text>
+</svg>
