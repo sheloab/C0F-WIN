@@ -26,7 +26,7 @@ static char KIT[PM], OUTBASE[PM], WORK[PM], NAME[PM], HOST[64], HOSTIP[64], DRV[
 static char PW[256], PW_SRC[32] = "short hostname", ARC[PM];
 static char HELPER[PM], Z7[PM], MINISIGN[PM];
 static int OPT_YES, OPT_DRY, OPT_PWPROMPT, OPT_FORCE, OPT_KEEPWORK, OPT_NOARC, IS64;
-static int N_OK, N_EMPTY, N_NOTFOUND, N_FAIL, N_PART;
+static int N_OK, N_EMPTY, N_NOTFOUND, N_FAIL, N_PART, N_SKIPITEM;
 static FILE *ITEMS, *FAILS, *LOGF;
 static char TS_START_UTC[40], TS_END_UTC[40], TS_START_LOCAL[48], TS_END_LOCAL[48];
 static char OSNAME[256] = "Windows", OSVER[64], ARCH[16], KITSTATE[160] = "not checked";
@@ -81,7 +81,7 @@ static void discard_work(void) { if (ITEMS) fclose(ITEMS); if (FAILS) fclose(FAI
 /* items.csv: id,item,status,detail; failures.csv gets everything that is not OK / EMPTY / NOT_FOUND */
 static void item(const char *id, const char *what, const char *status, const char *detail) {
   fprintf(ITEMS, "%s,", id); csvq(ITEMS, what); fprintf(ITEMS, ",%s,", status); csvq(ITEMS, detail); fprintf(ITEMS, "\n"); fflush(ITEMS);
-  if (!strcmp(status, "OK")) N_OK++; else if (!strcmp(status, "EMPTY")) N_EMPTY++; else if (!strcmp(status, "NOT_FOUND")) N_NOTFOUND++;
+  if (!strcmp(status, "OK")) N_OK++; else if (!strcmp(status, "EMPTY")) N_EMPTY++; else if (!strcmp(status, "NOT_FOUND")) N_NOTFOUND++; else if (!strcmp(status, "SKIPPED")) { N_SKIPITEM++; }   /* files above --max-file-mb: listed per file in failures.csv, not a failure */
   else {
     if (!strcmp(status, "PARTIAL")) N_PART++; else N_FAIL++;
     fprintf(FAILS, "%s,", id); csvq(FAILS, what); fprintf(FAILS, ",%s,", status); csvq(FAILS, detail); fprintf(FAILS, "\n"); fflush(FAILS);
@@ -196,58 +196,8 @@ static int verify_kit(void) {
 }
 
 /* ---------------------------------------------------------------- raw copy lists (live directory walk with the redirection off) */
-typedef struct { FILE *f; int n; uint64_t sum; } lst;
-static void add(lst *l, const char *fullpath, uint64_t size) { fprintf(l->f, "%s\n", fullpath + 2); l->n++; l->sum += size; }   /* strip "C:" */
-static void add_if(lst *l, const char *fullpath) { wchar_t w[PM]; WIN32_FIND_DATAW fd; u2w(fullpath, w, PM); HANDLE h = FindFirstFileW(w, &fd); if (h == INVALID_HANDLE_VALUE) return; FindClose(h); if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return; add(l, fullpath, ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow); }
-static void add_dir(lst *l, const char *dir, const wchar_t *pat, int recurse) {
-  wchar_t w[PM], wd[PM]; WIN32_FIND_DATAW fd; char nm[PM], sub[PM]; u2w(dir, wd, PM); _snwprintf(w, PM, L"%ls\\*", wd);
-  HANDLE h = FindFirstFileW(w, &fd); if (h == INVALID_HANDLE_VALUE) return;
-  do {
-    if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
-    w2u(fd.cFileName, nm, sizeof nm); snprintf(sub, sizeof sub, "%s\\%s", dir, nm);
-    if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { if (recurse && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) add_dir(l, sub, pat, recurse); }
-    else { /* simple suffix/wildcard: pat is "*" or "*.ext" */
-      size_t nl = wcslen(fd.cFileName), sl = wcslen(pat + 1);
-      if (!wcscmp(pat, L"*") || (pat[0] == L'*' && pat[1] == L'.' && nl >= sl && _wcsicmp(fd.cFileName + nl - sl, pat + 1) == 0))
-        add(l, sub, ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow);
-    }
-  } while (FindNextFileW(h, &fd));
-  FindClose(h);
-}
-static void hive_set(lst *l, const char *base) { char p[PM]; add_if(l, base); snprintf(p, sizeof p, "%s.LOG1", base); add_if(l, p); snprintf(p, sizeof p, "%s.LOG2", base); add_if(l, p); }
-static void users_hives(lst *l) {
-  wchar_t w[PM], wd[PM]; WIN32_FIND_DATAW fd; char nm[PM], base[PM]; char ud[PM]; snprintf(ud, sizeof ud, "%s\\Users", DRV); u2w(ud, wd, PM); _snwprintf(w, PM, L"%ls\\*", wd);
-  HANDLE h = FindFirstFileW(w, &fd); if (h == INVALID_HANDLE_VALUE) return;
-  do {
-    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
-    w2u(fd.cFileName, nm, sizeof nm);
-    snprintf(base, sizeof base, "%s\\%s\\NTUSER.DAT", ud, nm); hive_set(l, base);
-    snprintf(base, sizeof base, "%s\\%s\\AppData\\Local\\Microsoft\\Windows\\UsrClass.dat", ud, nm); hive_set(l, base);
-  } while (FindNextFileW(h, &fd));
-  FindClose(h);
-}
-
-/* count result rows of a c0f-ntfs list log: fields are  time,volume,path,stream,output,status,... (quoted when needed) */
-static void tally(const char *logcsv, int *ok, int *nf, int *bad) {
-  FILE *f = fopen_u(logcsv, L"rb"); char line[8192]; *ok = *nf = *bad = 0; if (!f) return; if (!fgets(line, sizeof line, f)) { fclose(f); return; }
-  while (fgets(line, sizeof line, f)) {
-    int fld = 0, q = 0; char *p = line, *st = NULL; char status[32] = "";
-    for (; *p; p++) { if (*p == '"') q = !q; else if (*p == ',' && !q) { fld++; if (fld == 5) st = p + 1; if (fld == 6 && st) { size_t n = (size_t)(p - st); if (n > 31) n = 31; memcpy(status, st, n); status[n] = 0; break; } } }
-    if (!strcmp(status, "OK")) (*ok)++; else if (!strcmp(status, "NOT_FOUND")) (*nf)++; else if (!strcmp(status, "TOOL") || !status[0]) { } else (*bad)++;
-  }
-  fclose(f);
-}
-static void raw_category(const char *id, const char *what, lst *l, const char *listfile, const char *dirname) {
-  char od[PM], lg[PM], cmd[4 * PM], oc[PM], det[256]; fclose(l->f); l->f = NULL;
-  if (l->n == 0) { item(id, what, "NOT_FOUND", "no matching file on this system"); return; }
-  snprintf(od, sizeof od, "%s\\raw\\%s", WORK, dirname); dir_make(od); snprintf(lg, sizeof lg, "%s\\raw\\%s.log.csv", WORK, dirname); snprintf(oc, sizeof oc, "%s\\raw\\%s.console.txt", WORK, dirname);
-  snprintf(cmd, sizeof cmd, "\"%s\" list %s \"%s\" \"%s\" \"%s\"", HELPER, DRV, listfile, od, lg); DWORD rc = 1; int r = run(cmd, oc, NULL, ITEM_LIMIT_SEC, &rc);
-  int ok, nf, bad; tally(lg, &ok, &nf, &bad); snprintf(det, sizeof det, "listed %d, copied %d, not found %d, failed %d", l->n, ok, nf, bad);
-  if (r < 0) item(id, what, "FAILED", "cannot start c0f-ntfs"); else if (r == 1) item(id, what, "TIMEOUT", det);
-  else if (rc == 0 && ok > 0) item(id, what, "OK", det); else if (rc == 0) item(id, what, "NOT_FOUND", det);
-  else if (rc == 1) item(id, what, "PARTIAL", det); else { char d2[300]; snprintf(d2, sizeof d2, "c0f-ntfs exit %lu; %s", (unsigned long)rc, det); item(id, what, "FAILED", d2); }
-}
-
+typedef struct { FILE *f; int n; uint64_t sum; int skip; } lst;
+#include "cat.inc"
 /* ---------------------------------------------------------------- live data, written as CSV */
 static FILE *csvopen(const char *name, const char *header) { char p[PM]; snprintf(p, sizeof p, "%s\\live\\%s", WORK, name); FILE *f = fopen_u(p, L"wb"); if (f) fprintf(f, "%s\n", header); return f; }
 static void live_system(void) {
@@ -264,13 +214,14 @@ static void live_system(void) {
   fprintf(f, "system_drive,%s\n", DRV); fclose(f); item("LIVE-SYS", "system facts (OS, host, time, memory)", "OK", "system.csv");
 }
 static void live_processes(void) {
-  FILE *f = csvopen("processes.csv", "pid,parent_pid,threads,exe_name,image_path"); if (!f) { item("LIVE-PROC", "process list", "FAILED", "cannot write"); return; }
+  FILE *f = csvopen("processes.csv", "pid,parent_pid,threads,exe_name,image_path,sha256"); if (!f) { item("LIVE-PROC", "process list", "FAILED", "cannot write"); return; }
   HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); if (s == INVALID_HANDLE_VALUE) { fclose(f); item("LIVE-PROC", "process list", "FAILED", "snapshot failed"); return; }
   typedef BOOL (WINAPI *qf_t)(HANDLE, DWORD, LPWSTR, PDWORD); qf_t q = (qf_t)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "QueryFullProcessImageNameW");
   PROCESSENTRY32W pe; pe.dwSize = sizeof pe; int n = 0; char nm[PM], pth[PM];
   if (Process32FirstW(s, &pe)) do {
     pth[0] = 0; if (q) { HANDLE h = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, FALSE, pe.th32ProcessID); if (h) { wchar_t wp[PM]; DWORD l = PM; if (q(h, 0, wp, &l)) w2u(wp, pth, sizeof pth); CloseHandle(h); } }
-    w2u(pe.szExeFile, nm, sizeof nm); fprintf(f, "%lu,%lu,%lu,", (unsigned long)pe.th32ProcessID, (unsigned long)pe.th32ParentProcessID, (unsigned long)pe.cntThreads); csvq(f, nm); fputc(',', f); csvq(f, pth); fputc('\n', f); n++;
+    w2u(pe.szExeFile, nm, sizeof nm); fprintf(f, "%lu,%lu,%lu,", (unsigned long)pe.th32ProcessID, (unsigned long)pe.th32ParentProcessID, (unsigned long)pe.cntThreads); csvq(f, nm); fputc(',', f); csvq(f, pth); fputc(',', f);
+    { char sh[65] = "", md[33]; uint64_t sz = 0; if (pth[0] && file_hash(pth, sh, md, &sz) != 0) sh[0] = 0; fputs(sh, f); } fputc('\n', f); n++;
   } while (Process32NextW(s, &pe));
   CloseHandle(s); fclose(f); char d[64]; snprintf(d, sizeof d, "processes.csv, %d processes", n); item("LIVE-PROC", "process list", n ? "OK" : "EMPTY", d);
 }
@@ -325,6 +276,10 @@ static void live_drives(void) {
   fclose(f); char d[48]; snprintf(d, sizeof d, "drives.csv, %d drives", n); item("LIVE-DRV", "drives and file systems", n ? "OK" : "EMPTY", d);
 }
 
+#include "evtx.inc"
+#include "prefetch.inc"
+#include "live2.inc"
+#include "hive.inc"
 /* ---------------------------------------------------------------- hashes.csv and tools-used.csv over everything collected */
 static FILE *HASHF; static int NHASH; static char WORKROOT[PM];
 static void hash_tree(const char *dir) {
@@ -355,7 +310,7 @@ static void write_texts(const char *report, const char *custody, const char *arc
     fprintf(x, "C0F for Windows %s - %s\n===================================================\n", C0F_VERSION, i == 0 ? "collection report" : "chain of custody summary");
     fprintf(x, "Host            : %s (%s)\nSystem          : %s, version %s, %s\nStarted (UTC)   : %s   local: %s\nFinished (UTC)  : %s   local: %s\n", HOST, HOSTIP, OSNAME, OSVER, ARCH, TS_START_UTC, TS_START_LOCAL, TS_END_UTC, TS_END_LOCAL);
     fprintf(x, "Kit             : %s\n", KITSTATE);
-    fprintf(x, "Items           : collected %d, empty %d, not found %d, failed/timeout %d, partial %d\n", N_OK, N_EMPTY, N_NOTFOUND, N_FAIL, N_PART);
+    fprintf(x, "Items           : collected %d, empty %d, not found %d, skipped (size limit) %d, failed/timeout %d, partial %d\n", N_OK, N_EMPTY, N_NOTFOUND, N_SKIPITEM, N_FAIL, N_PART);
     fprintf(x, "Files hashed    : %d (hashes.csv: SHA-256 + MD5 + size + last write)\n", NHASH);
     if (arcsha) { fprintf(x, "Archive         : %s\n  size          : %llu bytes\n  SHA-256       : %s (checked after writing: %s)\n", ARC, (unsigned long long)arcsize, arcsha, arc_ok ? "archive test passed" : "ARCHIVE TEST FAILED");
       fprintf(x, "  password      : %s%s%s\n", PW_SRC, !strcmp(PW_SRC, "short hostname") ? " = " : "", !strcmp(PW_SRC, "short hostname") ? PW : ""); }
@@ -375,6 +330,9 @@ static void usage(void) {
          "  --dry-run          show the warning screen and the space estimate, collect nothing\n"
          "  --keep-work        keep the (NOT encrypted) working folder after the archive is tested\n"
          "  --no-archive       collect only, no archive (working folder stays)\n"
+         "  --parse-evtx LOG CSV   convert one copied .evtx file to CSV and exit\n"
+         "  --parse-pf FILE CSV    convert one copied Prefetch (.pf) file to CSV and exit\n"
+         "  --max-file-mb N    skip single files above N MB and list them as skipped (default 2048)\n"
          "  --force-untrusted-kit   continue although the kit check failed (never use on a real case)\n", C0F_VERSION);
 }
 
@@ -383,6 +341,15 @@ int wmain(int argc, wchar_t **wa) {
   for (i = 1; i < argc; i++) { char a[PM]; w2u(wa[i], a, sizeof a);
     if (!strcmp(a, "--yes")) OPT_YES = 1; else if (!strcmp(a, "--dry-run")) OPT_DRY = 1; else if (!strcmp(a, "--password-prompt")) OPT_PWPROMPT = 1;
     else if (!strcmp(a, "--keep-work")) OPT_KEEPWORK = 1; else if (!strcmp(a, "--no-archive")) OPT_NOARC = 1; else if (!strcmp(a, "--force-untrusted-kit")) OPT_FORCE = 1;
+    else if (!strcmp(a, "--parse-evtx") && i + 2 < argc) {                              /* convert ONE .evtx file to CSV, nothing else */
+      char src[PM], dst[PM]; w2u(wa[i + 1], src, sizeof src); w2u(wa[i + 2], dst, sizeof dst); FILE *o = fopen_u(dst, L"wb"); if (!o) { fprintf(stderr, "cannot write %s\n", dst); return 3; }
+      fprintf(o, "%s\n", EV_HEAD); evstat st; memset(&st, 0, sizeof st); evtx_one(src, o, NULL, "", &st); fclose(o);
+      printf("events=%llu chunks=%llu damaged_records=%llu damaged_chunks=%llu\n", (unsigned long long)st.events, (unsigned long long)st.chunks, (unsigned long long)st.bad_records, (unsigned long long)st.bad_chunks); return (st.bad_records || st.bad_chunks) ? 1 : 0; }
+    else if (!strcmp(a, "--parse-pf") && i + 2 < argc) {                                  /* convert ONE Prefetch file to CSV, nothing else */
+      char src[PM], dst[PM]; w2u(wa[i + 1], src, sizeof src); w2u(wa[i + 2], dst, sizeof dst); FILE *o = fopen_u(dst, L"wb"); if (!o) { fprintf(stderr, "cannot write %s\n", dst); return 3; }
+      fprintf(o, "file,exe_name,prefetch_hash,version,run_count,compressed,last_run_1,last_run_2,last_run_3,last_run_4,last_run_5,last_run_6,last_run_7,last_run_8,volumes,files_loaded_count,files_loaded\n");
+      const char *bn = strrchr(src, '\\'); int okk = pf_one(src, bn ? bn + 1 : src, o); fclose(o); printf("parsed=%d\n", okk); return okk ? 0 : 1; }
+    else if (!strcmp(a, "--max-file-mb") && i + 1 < argc) { char t[32]; w2u(wa[++i], t, sizeof t); long v = atol(t); if (v < 1) { fprintf(stderr, "--max-file-mb needs a number >= 1\n"); return 2; } MAXFILE = (uint64_t)v << 20; }
     else if (!strcmp(a, "--out") && i + 1 < argc) w2u(wa[++i], outopt, sizeof outopt);
     else if (!strcmp(a, "--password") && i + 1 < argc) { w2u(wa[++i], PW, sizeof PW); strcpy(PW_SRC, "option"); }
     else if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage(); return 0; } else { fprintf(stderr, "unknown option: %s (try --help)\n", a); return 2; } }
@@ -411,20 +378,8 @@ int wmain(int argc, wchar_t **wa) {
   snprintf(p, sizeof p, "%s\\c0f-run.log", WORK); LOGF = fopen_u(p, L"ab"); snprintf(p, sizeof p, "%s\\items.csv", WORK); ITEMS = fopen_u(p, L"wb"); snprintf(p, sizeof p, "%s\\failures.csv", WORK); FAILS = fopen_u(p, L"wb");
   if (!ITEMS || !FAILS) { fprintf(stderr, "cannot write to %s\n", WORK); return 3; } fprintf(ITEMS, "id,item,status,detail\n"); fprintf(FAILS, "id,item,status,detail\n");
 
-  /* build the raw lists first: sizes feed the space estimate on the warning screen */
-  lst L[8]; char lf[8][PM]; const char *lid[8] = { "RAW-HIVES", "RAW-USERHIVES", "RAW-EVTX", "RAW-PREFETCH", "RAW-SRUM", "RAW-TASKS", "RAW-HOSTS", "" };
-  const char *lwhat[8] = { "registry hives with transaction logs (SYSTEM, SOFTWARE, SAM, SECURITY, DEFAULT, Amcache)", "user registry hives (NTUSER.DAT, UsrClass.dat) with logs", "event logs (*.evtx)", "Prefetch files (*.pf)", "SRUM database", "scheduled task definitions", "hosts file", "" };
-  const char *ldir[8] = { "hives", "userhives", "evtx", "prefetch", "srum", "tasks", "hosts", "" }; char b[PM];
-  for (i = 0; i < 7; i++) { snprintf(lf[i], PM, "%s\\raw\\list-%s.txt", WORK, ldir[i]); L[i].f = fopen_u(lf[i], L"wb"); if (!L[i].f) { fprintf(stderr, "cannot write %s\n", lf[i]); return 3; } L[i].n = 0; L[i].sum = 0; }
-  { const char *h[] = { "SYSTEM", "SOFTWARE", "SAM", "SECURITY", "DEFAULT", "COMPONENTS", "DRIVERS" }; for (int k = 0; k < 7; k++) { snprintf(b, sizeof b, "%s\\Windows\\System32\\config\\%s", DRV, h[k]); hive_set(&L[0], b); }
-    snprintf(b, sizeof b, "%s\\Windows\\appcompat\\Programs\\Amcache.hve", DRV); hive_set(&L[0], b); }
-  users_hives(&L[1]);
-  snprintf(b, sizeof b, "%s\\Windows\\System32\\winevt\\Logs", DRV); add_dir(&L[2], b, L"*.evtx", 0);
-  snprintf(b, sizeof b, "%s\\Windows\\Prefetch", DRV); add_dir(&L[3], b, L"*.pf", 0);
-  snprintf(b, sizeof b, "%s\\Windows\\System32\\sru\\SRUDB.dat", DRV); add_if(&L[4], b); snprintf(b, sizeof b, "%s\\Windows\\System32\\sru\\SRU.log", DRV); add_if(&L[4], b);
-  snprintf(b, sizeof b, "%s\\Windows\\System32\\Tasks", DRV); add_dir(&L[5], b, L"*", 1);
-  snprintf(b, sizeof b, "%s\\Windows\\System32\\drivers\\etc\\hosts", DRV); add_if(&L[6], b);
-  for (i = 0; i < 7; i++) EST_RAW += L[i].sum;
+  /* build the raw lists first (from the catalog): sizes feed the space estimate on the warning screen */
+  char b[PM]; cat_build();
   { char o[PM], out[PM], cmd[4 * PM]; snprintf(o, sizeof o, "%s\\raw\\info.txt", WORK); snprintf(cmd, sizeof cmd, "\"%s\" info %s", HELPER, DRV); DWORD rc; run(cmd, o, NULL, 120, &rc);
     FILE *f = fopen_u(o, L"rb"); char line[512]; while (f && fgets(line, sizeof line, f)) { unsigned long long v; if (sscanf(line, "mft_size=%llu", &v) == 1) EST_RAW += v; } if (f) fclose(f); (void)out; }
   EST_RAW += 64ULL << 20;                                            /* USN journal: size not known before reading, 64 MB assumed */
@@ -439,9 +394,9 @@ int wmain(int argc, wchar_t **wa) {
          "  Output folder : %s\n  Space needed  : about %s of collected data + the same again for the archive = %s\n  Free space    : %s   (hard floor kept free: %s)  -> %s\n"
          "  Archive       : %s.7z (7-Zip AES-256, file names encrypted)\n  Password      : %s\n==============================================================================\n\n",
          OUTBASE, s1, s2, s3, s4, space_ok ? "OK" : "NOT ENOUGH SPACE", NAME, OPT_PWPROMPT ? "you will be asked" : (!strcmp(PW_SRC, "option") ? "set with --password" : "the short host name"));
-  if (!space_ok) { fprintf(stderr, "Not enough free space on the output disk. Use --out to point to external media with more space.\n"); { for (int k = 0; k < 7; k++) if (L[k].f) { fclose(L[k].f); L[k].f = NULL; } discard_work(); } return 5; }
-  if (OPT_DRY) { printf("Dry run: nothing collected.\n"); { for (int k = 0; k < 7; k++) if (L[k].f) { fclose(L[k].f); L[k].f = NULL; } discard_work(); } return 0; }
-  if (!OPT_YES) { char ans[64]; printf("Type YES to start: "); fflush(stdout); if (!fgets(ans, sizeof ans, stdin) || strncmp(ans, "YES", 3) != 0 || (ans[3] != '\n' && ans[3] != '\r' && ans[3] != 0)) { printf("Not confirmed. Nothing collected.\n"); { for (int k = 0; k < 7; k++) if (L[k].f) { fclose(L[k].f); L[k].f = NULL; } discard_work(); } return 1; } }
+  if (!space_ok) { fprintf(stderr, "Not enough free space on the output disk. Use --out to point to external media with more space.\n"); discard_work(); return 5; }
+  if (OPT_DRY) { printf("Dry run: nothing collected.\n"); discard_work(); return 0; }
+  if (!OPT_YES) { char ans[64]; printf("Type YES to start: "); fflush(stdout); if (!fgets(ans, sizeof ans, stdin) || strncmp(ans, "YES", 3) != 0 || (ans[3] != '\n' && ans[3] != '\r' && ans[3] != 0)) { printf("Not confirmed. Nothing collected.\n"); discard_work(); return 1; } }
   if (OPT_PWPROMPT) { HANDLE in = GetStdHandle(STD_INPUT_HANDLE); DWORD mode = 0; GetConsoleMode(in, &mode); SetConsoleMode(in, mode & ~ENABLE_ECHO_INPUT); printf("Archive password: "); fflush(stdout);
     if (!fgets(PW, sizeof PW, stdin)) { PW[0] = 0; }
     SetConsoleMode(in, mode); printf("\n"); size_t n = strlen(PW); while (n && (PW[n - 1] == '\n' || PW[n - 1] == '\r')) PW[--n] = 0; strcpy(PW_SRC, "prompt"); }
@@ -449,15 +404,16 @@ int wmain(int argc, wchar_t **wa) {
 
   utc_now(TS_START_UTC, sizeof TS_START_UTC); local_now(TS_START_LOCAL, sizeof TS_START_LOCAL); say("Collection started %s", TS_START_UTC);
   /* order of volatility: live state first, then the files on disk */
-  live_system(); live_processes(); live_network(); live_services(); live_drives();
-  for (i = 0; i < 7; i++) raw_category(lid[i], lwhat[i], &L[i], lf[i], ldir[i]);
+  live_system(); live_processes(); live_modules(); live_network(); live_network2(); live_services(); live_drives(); live_accounts(); live_registry(); live_programs(); live_env();
+  write_catalog(); write_os_profile();
+  cat_collect(); parse_evtx_all(); parse_prefetch_all(); parse_registry_all();
   { char od[PM], cmd[4 * PM], oc[PM], det[160]; DWORD rc = 1; int r;
     snprintf(od, sizeof od, "%s\\raw\\mft", WORK); dir_make(od); snprintf(oc, sizeof oc, "%s\\raw\\mft.console.txt", WORK); snprintf(cmd, sizeof cmd, "\"%s\" mft %s \"%s\"", HELPER, DRV, od); r = run(cmd, oc, NULL, ITEM_LIMIT_SEC, &rc);
     snprintf(det, sizeof det, "raw$MFT + mft.csv + bodyfile (parsed from the copy); c0f-ntfs exit %lu", (unsigned long)rc); item("RAW-MFT", "$MFT copy, mft.csv, bodyfile", r < 0 ? "FAILED" : r == 1 ? "TIMEOUT" : rc == 0 ? "OK" : rc == 1 ? "PARTIAL" : "FAILED", det);
     snprintf(od, sizeof od, "%s\\raw\\usn", WORK); dir_make(od); snprintf(b, sizeof b, "%s\\C_UsnJrnl.J", od); snprintf(oc, sizeof oc, "%s\\raw\\usn.console.txt", WORK); snprintf(cmd, sizeof cmd, "\"%s\" usn %s \"%s\"", HELPER, DRV, b); r = run(cmd, oc, NULL, ITEM_LIMIT_SEC, &rc);
     snprintf(det, sizeof det, "$Extend\\$UsnJrnl:$J; c0f-ntfs exit %lu", (unsigned long)rc); item("RAW-USN", "USN change journal", r < 0 ? "FAILED" : r == 1 ? "TIMEOUT" : rc == 0 ? "OK" : "FAILED", det); }
   utc_now(TS_END_UTC, sizeof TS_END_UTC); local_now(TS_END_LOCAL, sizeof TS_END_LOCAL);
-  say("Collection finished. Collected %d, empty %d, not found %d, failed %d, partial %d", N_OK, N_EMPTY, N_NOTFOUND, N_FAIL, N_PART);
+  say("Collection finished. Collected %d, empty %d, not found %d, skipped %d, failed %d, partial %d", N_OK, N_EMPTY, N_NOTFOUND, N_SKIPITEM, N_FAIL, N_PART);
   fclose(ITEMS); fclose(FAILS); ITEMS = FAILS = NULL; fclose(LOGF); LOGF = NULL; tools_used();
   snprintf(p, sizeof p, "%s\\hashes.csv", WORK); HASHF = fopen_u(p, L"wb"); fprintf(HASHF, "file,size,sha256,md5,last_write_utc\n"); hash_tree(WORK); fclose(HASHF);
   char rep[PM], cus[PM]; snprintf(rep, sizeof rep, "%s\\report.txt", WORK); snprintf(cus, sizeof cus, "%s\\custody.txt", WORK); write_texts(rep, cus, NULL, 0, 0);

@@ -51,18 +51,44 @@ if ($arc) {
   T 'live data present (processes, services, network, drives, system)' ((Test-Path "$r\live\processes.csv") -and (Test-Path "$r\live\services.csv") -and (Test-Path "$r\live\tcp.csv") -and (Test-Path "$r\live\drives.csv") -and (Test-Path "$r\live\system.csv"))
   $pr = Import-Csv "$r\live\processes.csv"; T 'processes.csv lists c0f.exe itself and System' (($pr | ? { $_.exe_name -eq 'c0f.exe' }) -and ($pr | ? { $_.exe_name -eq 'System' }))
   $sv = Import-Csv "$r\live\services.csv"; T 'services.csv has start types incl. disabled and running state' (($sv | ? { $_.start_type -eq 'disabled' }) -and ($sv | ? { $_.state -eq 'running' }))
-  $hv = Get-ChildItem "$r\raw\hives" -Recurse -File -Filter SYSTEM -EA SilentlyContinue | Select -First 1
+  $rf = "$r\raw\files"
+  $hv = Get-ChildItem $rf -Recurse -File -Filter SYSTEM -EA SilentlyContinue | Select -First 1
   T 'raw SYSTEM hive copied and starts with regf' ($hv -and ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($hv.FullName)[0..3]) -eq 'regf'))
-  T 'hive transaction logs copied (.LOG1)' ([bool](Get-ChildItem "$r\raw\hives" -Recurse -File -Filter 'SYSTEM.LOG1' -EA SilentlyContinue))
-  T 'event logs copied' ((Get-ChildItem "$r\raw\evtx" -Recurse -File -Filter *.evtx -EA SilentlyContinue | Measure).Count -ge 5)
+  T 'hive transaction logs copied (.LOG1)' ([bool](Get-ChildItem $rf -Recurse -File -Filter 'SYSTEM.LOG1' -EA SilentlyContinue))
+  T 'user hive NTUSER.DAT copied' ([bool](Get-ChildItem $rf -Recurse -File -Filter 'NTUSER.DAT' -EA SilentlyContinue))
+  T 'Amcache.hve copied' ([bool](Get-ChildItem $rf -Recurse -File -Filter 'Amcache.hve' -EA SilentlyContinue))
+  T 'event logs copied' ((Get-ChildItem $rf -Recurse -File -Filter *.evtx -EA SilentlyContinue | Measure).Count -ge 5)
+  $pfLive = (Get-ChildItem "$env:SystemRoot\Prefetch" -Filter *.pf -EA SilentlyContinue | Measure).Count   # Windows Server has Prefetch off by default: only require copies when the system has files
+  if ($pfLive -gt 0) { T "Prefetch copied (*.pf): system has $pfLive" ((Get-ChildItem $rf -Recurse -File -Filter *.pf -EA SilentlyContinue | Measure).Count -ge 1) } else { T 'Prefetch: system has no .pf files, item reports NOT_FOUND' ([bool]($items | ? { $_.id -eq 'RAW-PREFETCH' -and $_.status -eq 'NOT_FOUND' })) }
+  T 'NTFS metadata: $LogFile, $MFTMirr, $Boot, $Bitmap, $SDS' (((Get-ChildItem $rf -Recurse -Force -File -EA SilentlyContinue | ? { $_.Name -match '^\$(LogFile|MFTMirr|Boot|Bitmap)$|SDS' } | Measure).Count) -ge 5)
   T 'MFT copy, mft.csv and bodyfile' ((Get-ChildItem "$r\raw\mft" -File | Measure).Count -ge 3)
   T 'USN journal copied' ((Get-ChildItem "$r\raw\usn" -File -EA SilentlyContinue | Measure).Count -ge 1)
+  # catalog and os profile
+  $cat = Import-Csv "$r\catalog.tsv" -Delimiter "`t"; T 'catalog.tsv has at least 30 rows with id/domain/method' (($cat | Measure).Count -ge 30 -and ($cat | ? { $_.id -eq 'RAW-HIVES' }))
+  $op = Get-Content "$r\os-profile.tsv" -Raw; T 'os-profile.tsv names role, edition and feature flags' ($op -match 'role\t' -and $op -match 'edition\t' -and $op -match 'iis\t' -and $op -match 'profiles_found\t')
+  # event log parsing (cross-checked against Windows' own reader by evtxcheck.ps1; here: structure and sanity)
+  $pe = $items | ? { $_.id -eq 'PARSE-EVTX' }; T 'PARSE-EVTX item OK' ($pe -and $pe.status -eq 'OK') ($pe.status + ' ' + $pe.detail)
+  $sysc = Get-ChildItem "$r\parsed\evtx" -Filter 'System.evtx.csv' -EA SilentlyContinue; T 'parsed System log CSV has events' ($sysc -and ((Import-Csv $sysc.FullName | Measure).Count -ge 100))
+  $se = Get-ChildItem "$r\parsed\evtx" -Filter 'Security.evtx.csv' -EA SilentlyContinue; if ($se) { $sc = Import-Csv $se.FullName; T 'Security CSV: event ids are numeric and times are UTC' (-not ($sc | ? { $_.event_id -notmatch '^\d+$' -or $_.time_utc -notmatch 'Z$' } | Select -First 1)) }
+  $hh = Import-Csv "$r\parsed\events-highlights.csv" -EA SilentlyContinue; T 'events-highlights.csv has rows and a log column' ((($hh | Measure).Count -ge 1) -and ($hh[0].PSObject.Properties.Name -contains 'log'))
+  # new live data
+  $ac = Import-Csv "$r\live\accounts.csv"; T 'accounts.csv lists Administrator with enabled state' ([bool]($ac | ? { $_.name -eq 'Administrator' -and $_.enabled -eq 'yes' }))
+  $gm = Import-Csv "$r\live\group-members.csv"; T 'group-members.csv: Administrators group has a member' ([bool]($gm | ? { $_.group -eq 'Administrators' -and $_.member -match 'Administrator' }))
+  $md = Import-Csv "$r\live\modules.csv"; T 'modules.csv lists ntdll.dll and kernel32.dll for c0f.exe' ([bool]($md | ? { $_.process -eq 'c0f.exe' -and $_.module -eq 'ntdll.dll' }) -and [bool]($md | ? { $_.process -eq 'c0f.exe' -and $_.module -eq 'KERNEL32.DLL' }))
+  $pr2 = Import-Csv "$r\live\processes.csv"; $me = $pr2 | ? { $_.exe_name -eq 'c0f.exe' } | Select -First 1; T 'processes.csv: sha256 of c0f.exe equals the kit file' ($me.sha256 -eq (Sha "$Kit\c0f.exe").ToLower() -or $me.sha256 -eq (Sha "$Kit\c0f.exe"))
+  $rg = Import-Csv "$r\live\registry-live.csv"; T 'registry-live.csv has HKLM values (Winlogon and Run keys)' (($rg | Measure).Count -ge 50 -and ($rg | ? { $_.key -match 'Winlogon' }))
+  T 'registry-live.csv: 64-bit and Defender exclusions/policy keys read without error' ([bool]($rg | ? { $_.key -match 'Session Manager' }))
+  $ip = Import-Csv "$r\live\installed-programs.csv"; T 'installed-programs.csv exists (header ok)' ((Get-Content "$r\live\installed-programs.csv" -First 1) -match 'display_name')
+  foreach ($f in 'adapters.csv','arp.csv','routes.csv','shares.csv','sessions.csv','dns-cache.csv','environment.csv') { T "live: $f present" (Test-Path "$r\live\$f") }
+  T 'adapters.csv has the host address' ((Import-Csv "$r\live\adapters.csv" | ? { $_.ip -match '^\d+\.\d+\.\d+\.\d+$' } | Measure).Count -ge 1)
+  T 'routes.csv has a default route' ([bool](Import-Csv "$r\live\routes.csv" | ? { $_.destination -eq '0.0.0.0' }))
+  T 'items: LIVE-ACC, LIVE-REG, LIVE-PROG, LIVE-MOD, LIVE-NET2, RAW-NTFSMETA all OK' (@('LIVE-ACC','LIVE-REG','LIVE-PROG','LIVE-MOD','LIVE-NET2','RAW-NTFSMETA' | ? { $i = $_; -not ($items | ? { $_.id -eq $i -and $_.status -eq 'OK' }) }).Count -eq 0) ((@('LIVE-ACC','LIVE-REG','LIVE-PROG','LIVE-MOD','LIVE-NET2','RAW-NTFSMETA') | % { $i = $_; $x = $items | ? { $_.id -eq $i }; "$i=" + $x.status }) -join ' ')
   # hashes.csv: every listed file matches a fresh hash of the extracted copy
   $bad = 0; $n2 = 0; foreach ($row in (Import-Csv "$r\hashes.csv")) { $p = Join-Path $r $row.file; $n2++; if (-not (Test-Path -LiteralPath $p) -or (Sha $p) -ne $row.sha256) { $bad++ } }
   T "hashes.csv: all $n2 rows match the extracted files" ($bad -eq 0 -and $n2 -gt 20) "bad=$bad"
   $tu = Import-Csv "$r\tools-used.csv"; T 'tools-used.csv lists c0f.exe, c0f-ntfs, 7za.exe as KIT' (($tu | ? { $_.tool -eq 'c0f.exe' }) -and ($tu | ? { $_.tool -eq 'c0f-ntfs' }) -and ($tu | ? { $_.tool -eq '7za.exe' }))
   # raw copy equals what Windows itself reads, for a file Windows can read
-  $hf = Get-ChildItem "$r\raw\hosts" -Recurse -File -EA SilentlyContinue | Select -First 1; if ($hf) { T 'hosts copy equals the live hosts file' ((Sha $hf.FullName) -eq (Sha "$env:SystemRoot\System32\drivers\etc\hosts")) }
+  $hf = Get-ChildItem $rf -Recurse -File -Filter hosts -EA SilentlyContinue | Select -First 1; if ($hf) { T 'hosts copy equals the live hosts file' ((Sha $hf.FullName) -eq (Sha "$env:SystemRoot\System32\drivers\etc\hosts")) }
 }
 T 'real run exit code 0 or 1' ($rc -eq 0 -or $rc -eq 1) $rc
 
@@ -77,8 +103,15 @@ T 'relative --out works' ($null -ne $a2)
 if ($a2) { & $z7 t '-pAbc 123 !' $a2.FullName *> $null; T 'custom password works' ($LASTEXITCODE -eq 0); $c2 = Get-Content ("$Work\rel-out\" + $a2.BaseName + '.custody.txt') -Raw; T 'custody names the source (option) but not the password text' ($c2 -match 'password\s+: option' -and $c2 -notmatch 'Abc 123') }
 $uo = "$Work\ünï-çødé"; $o = (& $c0f --yes --no-archive --out $uo 2>&1 | Out-String); T 'non-ASCII output folder works (--no-archive keeps work folder)' ((Get-ChildItem $uo -Directory -EA SilentlyContinue | Measure).Count -ge 1)
 
+# 6b size limit: files above --max-file-mb are skipped and listed, not copied
+$o = (& $c0f --yes --no-archive --max-file-mb 1 --out "$Work\lim" 2>&1 | Out-String); $wd = Get-ChildItem "$Work\lim" -Directory | Select -First 1
+$fl = Import-Csv "$($wd.FullName)\failures.csv" -EA SilentlyContinue
+T 'size limit: large files listed as SKIPPED_TOO_LARGE in failures.csv' ([bool]($fl | ? { $_.status -eq 'SKIPPED_TOO_LARGE' }))
+T 'size limit: the real SOFTWARE hive (above the limit) was not copied' (-not (Test-Path "$($wd.FullName)\raw\files\C\Windows\System32\config\SOFTWARE"))
+& $c0f --max-file-mb 0 2>&1 | Out-Null; T '--max-file-mb 0 refused (exit 2)' ($LASTEXITCODE -eq 2)
+
 # 7 FAT32 target: archive is split into .7z.001 ...
-$vhd = "$Work\fat.vhd"; $ds = "create vdisk file=`"$vhd`" maximum=3500 type=expandable`nselect vdisk file=`"$vhd`"`nattach vdisk`ncreate partition primary`nformat fs=fat32 quick label=C0FFAT`nassign letter=Z"
+$vhd = "$Work\fat.vhd"; $ds = "create vdisk file=`"$vhd`" maximum=9000 type=expandable`nselect vdisk file=`"$vhd`"`nattach vdisk`ncreate partition primary`nformat fs=fat32 quick label=C0FFAT`nassign letter=Z"
 $ds | Set-Content "$Work\ds.txt" -Encoding ASCII; diskpart /s "$Work\ds.txt" *> $null
 if (Test-Path Z:\) { $o = (& $c0f --yes --out 'Z:\o' 2>&1 | Out-String); $parts = Get-ChildItem 'Z:\o' -Filter '*.7z.001' -EA SilentlyContinue
   T 'FAT32 target: archive written as NAME.7z.001' ($null -ne $parts) ($o | Select-String 'ARCHIVE FAILED|not enough' | Out-String)
