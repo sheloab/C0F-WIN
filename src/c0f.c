@@ -25,6 +25,8 @@
 static char KIT[PM], OUTBASE[PM], WORK[PM], NAME[PM], HOST[64], HOSTIP[64], DRV[4] = "C:";
 static char PW[256], PW_SRC[32] = "short hostname", ARC[PM];
 static char HELPER[PM], Z7[PM], MINISIGN[PM];
+static int OPT_NORAM, RAM_OK;
+static char RAMTOOL[PM];
 static int OPT_YES, OPT_DRY, OPT_PWPROMPT, OPT_FORCE, OPT_KEEPWORK, OPT_NOARC, IS64;
 static int N_OK, N_EMPTY, N_NOTFOUND, N_FAIL, N_PART, N_SKIPITEM;
 static FILE *ITEMS, *FAILS, *LOGF;
@@ -90,6 +92,7 @@ static void item(const char *id, const char *what, const char *status, const cha
 }
 
 /* ---------------------------------------------------------------- run a program with output to a file and a time limit */
+static int RUN_CONSOLE;                                            /* 1 = the child shares this console (WinPmem needs one); default: hidden */
 static int run(const char *cmdline, const char *outfile, const char *cwd, int limit_sec, DWORD *rc) {
   wchar_t cmd[4 * PM], of[PM], cw[PM]; u2w(cmdline, cmd, 4 * PM);
   SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE }; HANDLE ho = INVALID_HANDLE_VALUE;
@@ -98,7 +101,7 @@ static int run(const char *cmdline, const char *outfile, const char *cwd, int li
   HANDLE hn = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
   if (ho != INVALID_HANDLE_VALUE) { si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = ho; si.hStdError = ho; si.hStdInput = hn; }
   if (cwd) u2w(cwd, cw, PM);
-  BOOL ok = CreateProcessW(NULL, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, cwd ? cw : NULL, &si, &pi);
+  BOOL ok = CreateProcessW(NULL, cmd, NULL, NULL, TRUE, RUN_CONSOLE ? 0 : CREATE_NO_WINDOW, NULL, cwd ? cw : NULL, &si, &pi);
   if (ho != INVALID_HANDLE_VALUE) CloseHandle(ho);
   if (hn != INVALID_HANDLE_VALUE) CloseHandle(hn);
   if (!ok) return -1;
@@ -281,6 +284,8 @@ static void live_drives(void) {
 #include "live2.inc"
 #include "hive.inc"
 #include "bkeys.inc"
+#include "analysis.inc"
+#include "report.inc"
 /* ---------------------------------------------------------------- hashes.csv and tools-used.csv over everything collected */
 static FILE *HASHF; static int NHASH; static char WORKROOT[PM];
 static void hash_tree(const char *dir) {
@@ -299,8 +304,8 @@ static void hash_tree(const char *dir) {
 static void tools_used(void) {
   char p[PM], sha[65], md5[33]; uint64_t sz; snprintf(p, sizeof p, "%s\\tools-used.csv", WORK); FILE *f = fopen_u(p, L"wb"); if (!f) return; fprintf(f, "tool,class,size,sha256,md5,path\n");
   wchar_t w[PM]; GetModuleFileNameW(NULL, w, PM); char self[PM]; w2u(w, self, sizeof self);
-  const char *nm[] = { "c0f.exe", "c0f-ntfs", "7za.exe", "minisign.exe" }; const char *pa[] = { self, HELPER, Z7, MINISIGN };
-  for (int i = 0; i < 4; i++) if (file_hash(pa[i], sha, md5, &sz) == 0) { fprintf(f, "%s,KIT,%llu,%s,%s,", nm[i], (unsigned long long)sz, sha, md5); csvq(f, pa[i]); fputc('\n', f); }
+  const char *nm[] = { "c0f.exe", "c0f-ntfs", "7za.exe", "minisign.exe", "winpmem" }; const char *pa[] = { self, HELPER, Z7, MINISIGN, RAMTOOL };
+  for (int i = 0; i < 5; i++) if (file_hash(pa[i], sha, md5, &sz) == 0) { fprintf(f, "%s,KIT,%llu,%s,%s,", nm[i], (unsigned long long)sz, sha, md5); csvq(f, pa[i]); fputc('\n', f); }
   fclose(f);
 }
 
@@ -331,6 +336,7 @@ static void usage(void) {
          "  --dry-run          show the warning screen and the space estimate, collect nothing\n"
          "  --keep-work        keep the (NOT encrypted) working folder after the archive is tested\n"
          "  --no-archive       collect only, no archive (working folder stays)\n"
+         "  --no-ram           do not take the RAM image (default: taken first, needs free space of about the installed RAM)\n"
          "  --parse-evtx LOG CSV   convert one copied .evtx file to CSV and exit\n"
          "  --parse-pf FILE CSV    convert one copied Prefetch (.pf) file to CSV and exit\n"
          "  --max-file-mb N    skip single files above N MB and list them as skipped (default 2048)\n"
@@ -341,7 +347,7 @@ int wmain(int argc, wchar_t **wa) {
   int i; char outopt[PM] = "";
   for (i = 1; i < argc; i++) { char a[PM]; w2u(wa[i], a, sizeof a);
     if (!strcmp(a, "--yes")) OPT_YES = 1; else if (!strcmp(a, "--dry-run")) OPT_DRY = 1; else if (!strcmp(a, "--password-prompt")) OPT_PWPROMPT = 1;
-    else if (!strcmp(a, "--keep-work")) OPT_KEEPWORK = 1; else if (!strcmp(a, "--no-archive")) OPT_NOARC = 1; else if (!strcmp(a, "--force-untrusted-kit")) OPT_FORCE = 1;
+    else if (!strcmp(a, "--keep-work")) OPT_KEEPWORK = 1; else if (!strcmp(a, "--no-archive")) OPT_NOARC = 1; else if (!strcmp(a, "--no-ram")) OPT_NORAM = 1; else if (!strcmp(a, "--force-untrusted-kit")) OPT_FORCE = 1;
     else if (!strcmp(a, "--parse-evtx") && i + 2 < argc) {                              /* convert ONE .evtx file to CSV, nothing else */
       char src[PM], dst[PM]; w2u(wa[i + 1], src, sizeof src); w2u(wa[i + 2], dst, sizeof dst); FILE *o = fopen_u(dst, L"wb"); if (!o) { fprintf(stderr, "cannot write %s\n", dst); return 3; }
       fprintf(o, "%s\n", EV_HEAD); evstat st; memset(&st, 0, sizeof st); evtx_one(src, o, NULL, "", &st); fclose(o);
@@ -383,6 +389,8 @@ int wmain(int argc, wchar_t **wa) {
   char b[PM]; cat_build();
   { char o[PM], out[PM], cmd[4 * PM]; snprintf(o, sizeof o, "%s\\raw\\info.txt", WORK); snprintf(cmd, sizeof cmd, "\"%s\" info %s", HELPER, DRV); DWORD rc; run(cmd, o, NULL, 120, &rc);
     FILE *f = fopen_u(o, L"rb"); char line[512]; while (f && fgets(line, sizeof line, f)) { unsigned long long v; if (sscanf(line, "mft_size=%llu", &v) == 1) EST_RAW += v; } if (f) fclose(f); (void)out; }
+  snprintf(RAMTOOL, sizeof RAMTOOL, "%s\\bin\\winpmem-%s.exe", KIT, IS64 ? "x86_64" : "i686"); RAM_OK = !OPT_NORAM && exists(RAMTOOL);
+  if (RAM_OK) { MEMORYSTATUSEX ms; memset(&ms, 0, sizeof ms); ms.dwLength = sizeof ms; if (GlobalMemoryStatusEx(&ms)) EST_RAW += ms.ullTotalPhys; }
   EST_RAW += 64ULL << 20;                                            /* USN journal: size not known before reading, 64 MB assumed */
 
   /* space: work folder + archive (worst case: not compressed) must fit, and free space must stay above the hard floor (5 % of the volume, at least 1 GB) */
@@ -390,7 +398,7 @@ int wmain(int argc, wchar_t **wa) {
   uint64_t need = EST_RAW * 2, floor_ = tot.QuadPart / 20; if (floor_ < (1ULL << 30)) floor_ = 1ULL << 30; int space_ok = fr.QuadPart >= need + floor_;
   char s1[32], s2[32], s3[32], s4[32]; human(EST_RAW, s1, 32); human(need, s2, 32); human(fr.QuadPart, s3, 32); human(floor_, s4, 32);
   printf("\n==============================================================================\n  READ THIS BEFORE YOU CONTINUE\n==============================================================================\n"
-         "  This program collects evidence from THIS running Windows system: registry hives, event logs,\n  $MFT, USN journal, Prefetch, tasks, processes, services and network state.\n"
+         "  This program collects evidence from THIS running Windows system: registry hives, event logs,\n  $MFT, USN journal, Prefetch, tasks, processes, services and network state.\n  Unless you use --no-ram it also takes a RAM image: a signed kernel driver is loaded for a few minutes.\n"
          "  It writes to the output folder and the system keeps changing while it runs.\n  The result contains password hashes and personal data: authorized use only.\n\n"
          "  Output folder : %s\n  Space needed  : about %s of collected data + the same again for the archive = %s\n  Free space    : %s   (hard floor kept free: %s)  -> %s\n"
          "  Archive       : %s.7z (7-Zip AES-256, file names encrypted)\n  Password      : %s\n==============================================================================\n\n",
@@ -405,6 +413,13 @@ int wmain(int argc, wchar_t **wa) {
 
   utc_now(TS_START_UTC, sizeof TS_START_UTC); local_now(TS_START_LOCAL, sizeof TS_START_LOCAL); say("Collection started %s", TS_START_UTC);
   /* order of volatility: live state first, then the files on disk */
+  if (RAM_OK) { char od[PM], oc[PM], cmd[4 * PM], det[200]; DWORD rc = 1; snprintf(od, sizeof od, "%s\\raw\\memory", WORK); dir_make(od); snprintf(oc, sizeof oc, "%s\\raw\\memory\\winpmem-console.txt", WORK);
+    char img[PM]; snprintf(img, sizeof img, "%s\\physmem.raw", od); snprintf(cmd, sizeof cmd, "\"%s\" \"%s\"", RAMTOOL, img); say("RAM image (first, memory changes the fastest) ...");
+    RUN_CONSOLE = 1; int r = run(cmd, oc, NULL, 7200, &rc); RUN_CONSOLE = 0; uint64_t isz = 0; { wchar_t wi[PM]; WIN32_FILE_ATTRIBUTE_DATA ad; u2w(img, wi, PM); if (GetFileAttributesExW(wi, GetFileExInfoStandard, &ad)) isz = ((uint64_t)ad.nFileSizeHigh << 32) | ad.nFileSizeLow; }
+    MEMORYSTATUSEX ms; memset(&ms, 0, sizeof ms); ms.dwLength = sizeof ms; GlobalMemoryStatusEx(&ms);
+    snprintf(det, sizeof det, "physmem.raw %llu bytes (installed %llu); WinPmem exit %lu; the OS keeps some physical ranges unreadable, so a smaller image is normal", (unsigned long long)isz, (unsigned long long)ms.ullTotalPhys, (unsigned long)rc);
+    item("MEM-RAM", "RAM image (WinPmem)", r < 0 ? "FAILED" : r == 1 ? "TIMEOUT" : (rc == 0 && isz > ms.ullTotalPhys / 2) ? "OK" : isz ? "PARTIAL" : "FAILED", det); }
+  else item("MEM-RAM", "RAM image (WinPmem)", "SKIPPED", OPT_NORAM ? "--no-ram given" : "winpmem is not in this kit");
   live_system(); live_processes(); live_modules(); live_network(); live_network2(); live_services(); live_drives(); live_accounts(); live_registry(); live_programs(); live_env();
   write_catalog(); write_os_profile();
   cat_collect(); parse_evtx_all(); parse_prefetch_all(); parse_registry_all(); parse_browser_keys();
@@ -413,8 +428,10 @@ int wmain(int argc, wchar_t **wa) {
     snprintf(det, sizeof det, "raw$MFT + mft.csv + bodyfile (parsed from the copy); c0f-ntfs exit %lu", (unsigned long)rc); item("RAW-MFT", "$MFT copy, mft.csv, bodyfile", r < 0 ? "FAILED" : r == 1 ? "TIMEOUT" : rc == 0 ? "OK" : rc == 1 ? "PARTIAL" : "FAILED", det);
     snprintf(od, sizeof od, "%s\\raw\\usn", WORK); dir_make(od); snprintf(b, sizeof b, "%s\\C_UsnJrnl.J", od); snprintf(oc, sizeof oc, "%s\\raw\\usn.console.txt", WORK); snprintf(cmd, sizeof cmd, "\"%s\" usn %s \"%s\"", HELPER, DRV, b); r = run(cmd, oc, NULL, ITEM_LIMIT_SEC, &rc);
     snprintf(det, sizeof det, "$Extend\\$UsnJrnl:$J; c0f-ntfs exit %lu", (unsigned long)rc); item("RAW-USN", "USN change journal", r < 0 ? "FAILED" : r == 1 ? "TIMEOUT" : rc == 0 ? "OK" : "FAILED", det); }
+  analyze_all();
   utc_now(TS_END_UTC, sizeof TS_END_UTC); local_now(TS_END_LOCAL, sizeof TS_END_LOCAL);
   say("Collection finished. Collected %d, empty %d, not found %d, skipped %d, failed %d, partial %d", N_OK, N_EMPTY, N_NOTFOUND, N_SKIPITEM, N_FAIL, N_PART);
+  write_report();
   fclose(ITEMS); fclose(FAILS); ITEMS = FAILS = NULL; fclose(LOGF); LOGF = NULL; tools_used();
   snprintf(p, sizeof p, "%s\\hashes.csv", WORK); HASHF = fopen_u(p, L"wb"); fprintf(HASHF, "file,size,sha256,md5,last_write_utc\n"); hash_tree(WORK); fclose(HASHF);
   char rep[PM], cus[PM]; snprintf(rep, sizeof rep, "%s\\report.txt", WORK); snprintf(cus, sizeof cus, "%s\\custody.txt", WORK); write_texts(rep, cus, NULL, 0, 0);

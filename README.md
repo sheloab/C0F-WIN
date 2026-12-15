@@ -3,9 +3,9 @@
 The Windows side of **C0F**, the portable live-response evidence collector (Linux version:
 [Corpus-0mnia-Forensics](https://github.com/sheloab/Corpus-0mnia-Forensics)).
 
-**Status: early.** Only the first component exists and is released: `c0f-ntfs`, a raw, read-only NTFS reader.
-The full collector (`c0f.exe`: catalog-driven collection, chain of custody, encrypted archive, RAM image)
-is **not built yet**. Do not expect the one-command run of the Linux kit here.
+**Status: the signed release so far contains only `c0f-ntfs`** (a raw, read-only NTFS reader). The full collector,
+`c0f.exe`, is built and tested on lab systems (Windows Server 2022, Windows 11) and is documented in
+[docs/GUIDE.md](docs/GUIDE.md) and [docs/REFERENCE.md](docs/REFERENCE.md); it ships in the next signed release.
 
 ## c0f-ntfs
 
@@ -34,21 +34,22 @@ keeps locked (registry hives, event logs, `$MFT`, `$UsnJrnl`, `pagefile.sys`) ca
 for normal files, hard links, sparse files, alternate data streams, Unicode names and a 334-character path;
 locked registry hives, event logs and `pagefile.sys` copy.
 
-## What C0F for Windows will become
+## c0f.exe
 
-`c0f-ntfs` is the first building block of a collector like the Linux kit: one folder, one command, own trusted
-static programs, no dependency on the programs of the machine under examination. Planned (design stage, not released):
+One folder, one command, own trusted static programs, no dependency on the programs of the machine under examination:
 
-* `c0f.exe` launcher and core: catalog-driven collection in order of volatility, per-item time limits, failures and
-  not-collected lists, chain of custody, tools-used list, disk-space estimate before the run
-* live data: processes, network, services, users, scheduled tasks, installed and portable programs, registry
-* event logs (EVTX/EVT), registry hives, Prefetch, LNK, SRUM, WebCache, Windows Search: raw copy first, parsed CSV beside it
-* server logs: IIS, databases, WordPress, Docker; Kubernetes on Windows worker nodes
-* RAM image and optional per-process memory dump
+* catalog-driven collection in order of volatility, per-item time limit, failures and not-collected lists, chain of custody, tools-used list, disk-space estimate before the run
+* RAM image first (WinPmem, `--no-ram` to skip), then live data: processes, modules, network, services, users, registry values, installed programs
+* raw copy (through the raw NTFS reader, so locked files work) of registry hives with transaction logs, event logs, Prefetch, LNK and Jump Lists, SRUM, browser data, WebCache, Windows Search, scheduled tasks, WMI, PowerShell history, and of IIS, SQL Server, MySQL, MariaDB, PostgreSQL, MongoDB, web-application, Docker and Kubernetes files where present
+* parsers, with the raw copy kept beside them: event logs, Prefetch, offline registry (UserAssist, BAM, ShimCache, Amcache), `$MFT` listing, USN journal, browser password keys
+* analysis: anti-forensics indicators and installed-versus-portable program analysis (leads for the analyst, not proof)
+* a per-run HTML report (`C0F Windows <HOST>-yyyymmdd hh-mm-ss.html`) inside the archive for browsing the collected files like a file explorer, including browser history, downloads and saved passwords (decryption is best-effort)
 * result: one AES-256 encrypted 7-Zip archive with encrypted file names, named and protected exactly like the Linux kit:
-  `<HOST>_<IP>_<DD-Mon-YYYY>_<HH-MM-SS>-<fraction>_UTC<offset>.7z`, default password = the short host name
+  `<HOST>_<IP>_<DD-Mon-YYYY>_<HH-MM-SS>-<5 digits>_UTC<offset>.7z`, default password = the short host name
   (`--password` or `--password-prompt` to choose one), with `.report.txt`, `.custody.txt` and `.sha256` beside it
 * the kit verifies its own signed file list at start (same official key as the Linux kit)
+
+Not done yet: parsing of LNK and Jump Lists, SRUM and WebCache (they are copied raw), a per-process memory dump.
 
 ## Download and verify
 
@@ -58,7 +59,7 @@ static programs, no dependency on the programs of the machine under examination.
        minisign -Vm SHA256SUMS -P RWTFlf0U9/S2PXk4OI50uQVSJDMd8eMj4fzXLKRv9IpU8ux5DvRQpr5p
        sha256sum -c SHA256SUMS
 
-3. Run `c0f-ntfs-x86_64.exe` (or `-i686`) from an elevated prompt on the target; write the output to external media.
+3. Run `c0f.exe` (the full collector, kit zip) or `c0f-ntfs-x86_64.exe` / `-i686` (the raw reader alone) from an elevated prompt on the target; write the output to external media.
 
 ## Official release key
 
@@ -77,8 +78,8 @@ Same key as the Linux kit. Anyone may build and sign their own copy (open licens
 | `build.sh` | builds both programs (reproducible: same source, same bytes) |
 | `release-win.sh` | assembles and signs a release (needs the official secret key, held by the maintainer) |
 | `vendor/minisign/` | official minisign 0.12 programs (author-signed, unchanged, under their own ISC license) |
-| `docs/GUIDE.md` | step by step with real output, reading the result, errors and exit codes, limits |
-| `docs/REFERENCE.md` | every command, output files, `mft.csv` and log columns, exit codes |
+| `docs/GUIDE.md` | c0f.exe step by step with real output, the browsing report, limits |
+| `docs/REFERENCE.md` | every c0f.exe option, item and output file; `GUIDE-NTFS.md` / `REFERENCE-NTFS.md` cover `c0f-ntfs` |
 | `docs/VERIFY.md` | how to check that a release is genuine |
 | `docs/DEMO.md`, `docs/demo.svg`, `demo/` | recorded demo run (real output) and the script that builds the transcript and animation |
 

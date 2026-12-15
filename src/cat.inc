@@ -98,6 +98,43 @@ static const cat_t CAT[] = {
   { "RAW-IIS", 0, "W17", K_DIRR, "\\Windows\\System32\\LogFiles\\HTTPERR", L"*", 0 },
   { "RAW-IIS", 0, "W17", K_DIRR, "\\Windows\\System32\\LogFiles\\W3SVC1", L"*", 0 },
   { "RAW-SQL", "Microsoft SQL Server error logs", "W17", K_SQL, "\\Program Files\\Microsoft SQL Server", 0, 0 },
+  { "RAW-WEBAPP", "web applications: WordPress/PHP/IIS config files and Apache, nginx, XAMPP logs", "W17", K_DIRR, "\\inetpub\\wwwroot", L"wp-config.php", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\inetpub\\wwwroot", L"web.config", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\inetpub\\wwwroot", L".htaccess", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\xampp\\htdocs", L"wp-config.php", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\xampp\\htdocs", L".htaccess", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\wamp64\\www", L"wp-config.php", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_FILE, "\\xampp\\php\\php.ini", 0, 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\xampp\\apache\\conf", L"*.conf", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\xampp\\apache\\logs", L"*.log", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\Apache24\\conf", L"*.conf", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\Apache24\\logs", L"*.log", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\nginx\\conf", L"*.conf", 0 },
+  { "RAW-WEBAPP", 0, "W17", K_DIRR, "\\nginx\\logs", L"*.log", 0 },
+  { "RAW-DBLOG", "database logs and configuration: MySQL, MariaDB, PostgreSQL, MongoDB", "W17", K_DIRR, "\\ProgramData\\MySQL", L"*.err", 0 },
+  { "RAW-DBLOG", 0, "W17", K_DIRR, "\\ProgramData\\MySQL", L"my.ini", 0 },
+  { "RAW-DBLOG", 0, "W17", K_DIRR, "\\Program Files\\MariaDB", L"*.err", 0 },
+  { "RAW-DBLOG", 0, "W17", K_DIRR, "\\Program Files\\MariaDB", L"my.ini", 0 },
+  { "RAW-DBLOG", 0, "W17", K_DIRR, "\\Program Files\\PostgreSQL", L"*.log", 0 },
+  { "RAW-DBLOG", 0, "W17", K_DIRR, "\\Program Files\\PostgreSQL", L"postgresql.conf", 0 },
+  { "RAW-DBLOG", 0, "W17", K_DIRR, "\\Program Files\\PostgreSQL", L"pg_hba.conf", 0 },
+  { "RAW-DBLOG", 0, "W17", K_DIRR, "\\Program Files\\MongoDB", L"*.log", 0 },
+  { "RAW-DBLOG", 0, "W17", K_DIRR, "\\Program Files\\MongoDB", L"mongod.cfg", 0 },
+  { "RAW-DOCKER", "Docker: daemon settings, container configuration and logs, Docker Desktop settings, client config", "W18", K_FILE, "\\ProgramData\\Docker\\config\\daemon.json", 0, 0 },
+  { "RAW-DOCKER", 0, "W18", K_DIRR, "\\ProgramData\\Docker\\containers", L"config.v2.json", 0 },
+  { "RAW-DOCKER", 0, "W18", K_DIRR, "\\ProgramData\\Docker\\containers", L"hostconfig.json", 0 },
+  { "RAW-DOCKER", 0, "W18", K_DIRR, "\\ProgramData\\Docker\\containers", L"*.log", 0 },
+  { "RAW-DOCKER", 0, "W18", K_UFILE, "AppData\\Roaming\\Docker\\settings.json", 0, 0 },
+  { "RAW-DOCKER", 0, "W18", K_UFILE, "AppData\\Roaming\\Docker\\settings-store.json", 0, 0 },
+  { "RAW-DOCKER", 0, "W18", K_UFILE, ".docker\\config.json", 0, 0 },
+  { "RAW-DOCKER", 0, "W18", K_UDIRR, UL "Docker\\log", L"*.log", 0 },
+  { "RAW-K8S", "Kubernetes: kubeconfig files and Windows node (kubelet, kube-proxy) configuration and logs", "W19", K_UFILE, ".kube\\config", 0, 0 },
+  { "RAW-K8S", 0, "W19", K_DIRR, "\\k", L"*.conf", 0 },
+  { "RAW-K8S", 0, "W19", K_DIRR, "\\k", L"*.yaml", 0 },
+  { "RAW-K8S", 0, "W19", K_DIRR, "\\k", L"*.log", 0 },
+  { "RAW-K8S", 0, "W19", K_DIRR, "\\var\\lib\\kubelet", L"config.yaml", 0 },
+  { "RAW-K8S", 0, "W19", K_DIRR, "\\var\\log", L"*.log", 0 },
+  { "RAW-K8S", 0, "W19", K_DIRR, "\\etc\\kubernetes", L"*", 0 },
   { "RAW-SRVLOGS", "DHCP, DNS and User Access Logging (UAL) files", "W17", K_DIR, "\\Windows\\System32\\dhcp", L"*.log", 0 },
   { "RAW-SRVLOGS", 0, "W17", K_DIRR, "\\Windows\\System32\\dns", L"*", 0 },
   { "RAW-SRVLOGS", 0, "W17", K_DIRR, "\\Windows\\System32\\LogFiles\\Sum", L"*", 0 },
@@ -153,7 +190,7 @@ static void cat_scan_dir(lst *l, const char *id, const char *dir, const wchar_t 
     w2u(fd.cFileName, nm, sizeof nm); snprintf(sub, sizeof sub, "%s\\%s", dir, nm);
     if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { if (recurse && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) cat_scan_dir(l, id, sub, pat, recurse); }
     else { size_t nl = wcslen(fd.cFileName), sl = wcslen(pat + 1);
-      if (!wcscmp(pat, L"*") || (pat[0] == L'*' && pat[1] == L'.' && nl >= sl && _wcsicmp(fd.cFileName + nl - sl, pat + 1) == 0)) cat_add_file(l, id, sub, ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow); }
+      if (!wcscmp(pat, L"*") || (pat[0] != L'*' && !_wcsicmp(fd.cFileName, pat)) || (pat[0] == L'*' && pat[1] == L'.' && nl >= sl && _wcsicmp(fd.cFileName + nl - sl, pat + 1) == 0)) cat_add_file(l, id, sub, ((uint64_t)fd.nFileSizeHigh << 32) | fd.nFileSizeLow); }
   } while (FindNextFileW(h, &fd));
   FindClose(h);
 }
@@ -278,7 +315,7 @@ static void write_catalog(void) {
     fprintf(f, "%s\t%s\t%s\t%s%s\t%s\n", e->id, e->domain, kn[e->kind], e->rel, e->names ? " [files in each profile]" : "", what); }
   static const char *live[][3] = { { "LIVE-SYS", "W01", "system facts (OS, host, time, memory)" }, { "LIVE-PROC", "W03", "processes with image hash, loaded modules" }, { "LIVE-NET", "W04", "connections, adapters, ARP, routes, DNS cache, shares, sessions" },
     { "LIVE-SVC", "W23", "services and drivers with start type" }, { "LIVE-DRV", "W01", "drives and file systems" }, { "LIVE-ACC", "W05", "local users, groups, group members" }, { "LIVE-REG", "W06/W07", "autostart and security-relevant registry values (HKLM both views, loaded user hives)" },
-    { "LIVE-PROG", "W27", "installed programs from the Uninstall keys" }, { "LIVE-ENV", "W01", "environment of the collector (administrator)" }, { "PARSE-EVTX", "W08", "every event of every copied .evtx as CSV, plus events-highlights.csv" }, { "PARSE-BKEYS", "W11", "Chromium saved-password keys exported with Windows DPAPI (report decrypts passwords with them)" }, { "PARSE-REG", "W07/W10", "registry hives as CSV: key subtrees with last-write times, UserAssist, BAM, ShimCache, Amcache" }, { "PARSE-PF", "W10", "Prefetch files as CSV (run count, last 8 run times, volumes, files loaded)" }, { "RAW-MFT", "W09/W21", "$MFT copy, mft.csv, bodyfile" }, { "RAW-USN", "W09", "USN change journal" } };
+    { "LIVE-PROG", "W27", "installed programs from the Uninstall keys" }, { "LIVE-ENV", "W01", "environment of the collector (administrator)" }, { "PARSE-EVTX", "W08", "every event of every copied .evtx as CSV, plus events-highlights.csv" }, { "MEM-RAM", "W03", "RAM image of the physical memory (WinPmem; kernel driver loaded briefly)" }, { "PARSE-ANTIFOR", "W08", "anti-forensics indicators" }, { "PARSE-PROGS", "W10", "executed-program analysis (installed versus portable)" }, { "REPORT-HTML", "W01", "HTML report to browse the collection (written into the archive)" }, { "PARSE-BKEYS", "W11", "Chromium saved-password keys exported with Windows DPAPI (report decrypts passwords with them)" }, { "PARSE-REG", "W07/W10", "registry hives as CSV: key subtrees with last-write times, UserAssist, BAM, ShimCache, Amcache" }, { "PARSE-PF", "W10", "Prefetch files as CSV (run count, last 8 run times, volumes, files loaded)" }, { "RAW-MFT", "W09/W21", "$MFT copy, mft.csv, bodyfile" }, { "RAW-USN", "W09", "USN change journal" } };
   for (size_t i = 0; i < sizeof live / sizeof live[0]; i++) fprintf(f, "%s\t%s\tlive-api\t-\t%s\n", live[i][0], live[i][1], live[i][2]);
   fclose(f);
 }

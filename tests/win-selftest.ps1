@@ -25,8 +25,19 @@ T 'dry run exits 0 and leaves no work folder' ($LASTEXITCODE -eq 0 -and -not (Ge
 # 3 not confirmed
 $o = ('NO' | & $c0f --out "$Work\no" 2>&1 | Out-String); T 'answer other than YES collects nothing' ($o -match 'Not confirmed' -and -not (Get-ChildItem "$Work\no" -Filter *.7z -EA SilentlyContinue))
 
+# 3b prepare a test browser key: a Chrome "Local State" whose key is protected by Windows DPAPI for THIS account (removed again after the run;
+#     skipped when the account already has a real Chrome profile)
+$bkDir = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'; $bkFile = Join-Path $bkDir 'Local State'; $bkKey = $null; $bkMadeDir = $false
+if (-not (Test-Path $bkFile)) {
+  try { Add-Type -AssemblyName System.Security; if (-not (Test-Path $bkDir)) { New-Item -ItemType Directory $bkDir -Force | Out-Null; $bkMadeDir = $true }
+    $kb = New-Object byte[] 32; (New-Object Security.Cryptography.RNGCryptoServiceProvider).GetBytes($kb)
+    $blob = [Security.Cryptography.ProtectedData]::Protect($kb, $null, 'CurrentUser'); $enc = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('DPAPI') + $blob)
+    [IO.File]::WriteAllText($bkFile, '{"os_crypt":{"encrypted_key":"' + $enc + '"}}'); $bkKey = ($kb | % { $_.ToString('x2') }) -join '' } catch { $bkKey = $null }
+}
+
 # 4 real run, default password
 $out = "$Work\run1"; $o = (& $c0f --yes --out $out 2>&1 | Out-String); $rc = $LASTEXITCODE
+if ($bkKey) { Remove-Item $bkFile -Force -EA SilentlyContinue; if ($bkMadeDir) { Remove-Item $bkDir -Force -EA SilentlyContinue; Remove-Item (Split-Path $bkDir) -Force -EA SilentlyContinue } }
 $arc = Get-ChildItem $out -Filter *.7z -EA SilentlyContinue | Select -First 1
 T 'real run: archive created' ($null -ne $arc)
 if ($arc) {
@@ -83,6 +94,19 @@ if ($arc) {
   T 'adapters.csv has the host address' ((Import-Csv "$r\live\adapters.csv" | ? { $_.ip -match '^\d+\.\d+\.\d+\.\d+$' } | Measure).Count -ge 1)
   T 'routes.csv has a default route' ([bool](Import-Csv "$r\live\routes.csv" | ? { $_.destination -eq '0.0.0.0' }))
   T 'items: LIVE-ACC, LIVE-REG, LIVE-PROG, LIVE-MOD, LIVE-NET2, RAW-NTFSMETA all OK' (@('LIVE-ACC','LIVE-REG','LIVE-PROG','LIVE-MOD','LIVE-NET2','RAW-NTFSMETA' | ? { $i = $_; -not ($items | ? { $_.id -eq $i -and $_.status -eq 'OK' }) }).Count -eq 0) ((@('LIVE-ACC','LIVE-REG','LIVE-PROG','LIVE-MOD','LIVE-NET2','RAW-NTFSMETA') | % { $i = $_; $x = $items | ? { $_.id -eq $i }; "$i=" + $x.status }) -join ' ')
+  # offline registry parsers
+  $pg = $items | ? { $_.id -eq 'PARSE-REG' }; T 'PARSE-REG item OK' ($pg -and $pg.status -eq 'OK') ($pg.status + ' ' + $pg.detail)
+  foreach ($f in 'registry-offline.csv','userassist.csv','bam.csv','shimcache.csv','amcache.csv') { T "parsed: $f present" (Test-Path "$r\parsed\$f") }
+  T 'registry-offline.csv has more than 1000 rows' (((Import-Csv "$r\parsed\registry-offline.csv" | Measure).Count) -gt 1000)
+  # Prefetch parser (only where the system keeps .pf files)
+  if ($pfLive -gt 0) { $pp = Import-Csv "$r\parsed\prefetch.csv" -EA SilentlyContinue; T 'prefetch.csv has rows with exe name and run count' (($pp | Measure).Count -ge 1 -and (-not ($pp | ? { -not $_.exe_name })) -and (-not ($pp | ? { [int]$_.run_count -lt 1 }))) }
+  else { T 'prefetch.csv not required: no .pf files on this system' $true }
+  # browser keys (DPAPI) and the HTML report
+  $bk = $items | ? { $_.id -eq 'PARSE-BKEYS' }; T 'PARSE-BKEYS item present (OK, PARTIAL, FAILED or NOT_FOUND)' ([bool]$bk) ($bk.status + ' ' + $bk.detail)
+  if ($bkKey) { $bj = Get-Content "$r\parsed\browser-keys.json" -Raw | ConvertFrom-Json; $hit = $bj.keys | ? { $_.status -eq 'OK' -and $_.key_hex -eq $bkKey }; T 'browser key exported with DPAPI equals the key created for this test' ([bool]$hit) ($bk.detail) }
+  $rep = Get-ChildItem $r -File -Filter 'C0F Windows *.html' | Select -First 1; T 'HTML report present: C0F Windows <HOST>-yyyymmdd hh-mm-ss.html' ($rep -and $rep.Name -match '^C0F Windows [A-Za-z0-9._-]+-\d{8} \d{2}-\d{2}-\d{2}\.html$') ($rep.Name)
+  if ($rep) { $rt = Get-Content $rep.FullName -Raw; T 'HTML report carries os=windows and this host, no unfilled placeholder' ($rt -match '"os":"windows"' -and $rt -match [regex]::Escape('"host":"' + $hostShort + '"') -and $rt -notmatch '"host":""') }
+  T 'HTML report is listed in hashes.csv' ([bool]($rep -and (Import-Csv "$r\hashes.csv" | ? { $_.file -eq $rep.Name })))
   # hashes.csv: every listed file matches a fresh hash of the extracted copy
   $bad = 0; $n2 = 0; foreach ($row in (Import-Csv "$r\hashes.csv")) { $p = Join-Path $r $row.file; $n2++; if (-not (Test-Path -LiteralPath $p) -or (Sha $p) -ne $row.sha256) { $bad++ } }
   T "hashes.csv: all $n2 rows match the extracted files" ($bad -eq 0 -and $n2 -gt 20) "bad=$bad"

@@ -10,6 +10,7 @@ R=$(pwd); OUTDIR=${1:?usage: assemble.sh OUTDIR SECRET_KEY [PUBLIC_KEY_FILE]}; K
 OFFICIAL=RWTFlf0U9/S2PXk4OI50uQVSJDMd8eMj4fzXLKRv9IpU8ux5DvRQpr5p
 MS=$R/vendor/minisign/linux-x86_64/minisign; VM=$R/vendor/minisign
 K=$OUTDIR/C0F-KIT; [ -e "$K" ] && { echo "$K exists: remove it first"; exit 1; }
+( cd vendor/winpmem && sha256sum -c --quiet SHA256SUMS ) || { echo "vendor WinPmem does not match its recorded hash"; exit 1; }
 ( cd vendor/7zip && sha256sum -c --quiet SHA256SUMS ) || { echo "vendor 7-Zip package does not match its recorded hash"; exit 1; }
 sh ./build.sh >/dev/null
 mkdir -p "$K/bin/x64" "$K/bin/x86" "$K/minisign/x86_64" "$K/minisign/aarch64" "$K/docs"
@@ -19,7 +20,7 @@ cp "$T/x64/7za.exe" "$K/bin/x64/7za.exe"; cp "$T/7za.exe" "$K/bin/x86/7za.exe"; 
 unzip -q "$VM/minisign-0.12-win64.zip" -d "$T/ms"
 cp "$T/ms/minisign-win64/x86_64/minisign.exe" "$K/minisign/x86_64/"; cp "$T/ms/minisign-win64/aarch64/minisign.exe" "$K/minisign/aarch64/"; cp "$VM/LICENSE" "$K/minisign/LICENSE"
 rm -rf "$T"
-cp docs/VERIFY.md "$K/docs/VERIFY.md"; cp LICENSE "$K/LICENSE"
+cp vendor/winpmem/winpmem-x86_64.exe vendor/winpmem/winpmem-i686.exe "$K/bin/"; cp vendor/winpmem/LICENSE-WinPmem.txt "$K/bin/WinPmem-License.txt"; cp report/report-viewer.html "$K/report-viewer.html"; cp docs/VERIFY.md "$K/docs/VERIFY.md"; cp LICENSE "$K/LICENSE"
 if [ -n "$PUB" ]; then cp "$PUB" "$K/c0f-minisign.pub"; else printf 'untrusted comment: C0F release public key\n%s\n' "$OFFICIAL" > "$K/c0f-minisign.pub"; fi
 ( cd "$K" && find . -type f ! -name SHA256SUMS ! -name SHA256SUMS.minisig | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS )
 V=$(sed -n 's/^#define C0F_VERSION "\(.*\)"$/\1/p' src/c0f.c); C=$(git rev-parse --short HEAD)

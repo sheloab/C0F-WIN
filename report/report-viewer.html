@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C0F Collection Browser</title>
+<script id="c0fmeta" type="application/json">/*C0F-META*/{"os":"","host":"","started":"","case":"","kit":""}</script>
+<style>
+:root{--bg:#f4f5f7;--panel:#fff;--side:#eceff4;--ink:#1b2330;--mute:#667085;--line:#d6dbe3;--acc:#1f5fbf;--accbg:#dfeafb;--ok:#1a7f4b;--warn:#b26a00;--bad:#b42318;--code:#fafbfc;--sel:#ffe9a3;--ex:#8a93a5}
+@media(prefers-color-scheme:dark){:root{--bg:#0f131a;--panel:#161b25;--side:#121721;--ink:#e6e9ef;--mute:#8c96a8;--line:#273042;--acc:#6ea8ff;--accbg:#1c2943;--ok:#45c186;--warn:#e0a03a;--bad:#ff7a6e;--code:#111620;--sel:#4a4217;--ex:#6b7487}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+button,input,select{font:inherit;color:var(--ink)}
+button{border:1px solid var(--line);background:var(--panel);border-radius:5px;padding:2px 9px;cursor:pointer}button:hover{border-color:var(--acc)}button.on{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
+input[type=text],input:not([type]){border:1px solid var(--line);background:var(--panel);border-radius:5px;padding:4px 8px}
+header{display:flex;align-items:center;gap:12px;padding:7px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:15px;margin:0;font-weight:650}header .sub{color:var(--mute);font-size:12px}
+#load{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center;padding:30px}
+#load .drop{border:2px dashed var(--line);border-radius:12px;padding:40px 60px;background:var(--panel);max-width:720px}
+#load h2{margin:0 0 6px}#load p{color:var(--mute);margin:4px 0}
+#app{flex:1;display:none;min-height:0;flex-direction:column}
+#addr{display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel);align-items:center}
+#addr input{flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+main{flex:1;display:flex;min-height:0}
+#side{width:360px;min-width:220px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#split{width:5px;cursor:col-resize}#split:hover{background:var(--acc)}
+#vtabs{display:flex;border-bottom:1px solid var(--line)}
+#vtabs button{flex:1;border:0;border-radius:0;border-bottom:3px solid transparent;background:transparent;padding:7px 4px}
+#vtabs button.on{border-bottom-color:var(--acc);background:var(--accbg)}
+#sbar{padding:6px 8px;border-bottom:1px solid var(--line);display:flex;gap:6px}#sbar input{flex:1;min-width:0}
+#tree{flex:1;overflow:auto;padding:4px 0 14px;user-select:none}
+.nd{display:flex;align-items:center;gap:5px;padding:2px 8px;cursor:pointer;white-space:nowrap;border-left:3px solid transparent}
+.nd:hover{background:var(--accbg)}.nd.sel{background:var(--accbg);border-left-color:var(--acc);font-weight:600}
+.nd .tw{width:12px;color:var(--mute);font-size:10px;text-align:center}.nd .nm{flex:1;overflow:hidden;text-overflow:ellipsis}.nd .ct{color:var(--mute);font-size:11px}
+.nd.nc .nm{color:var(--ex)}
+#right{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--panel)}
+#tool{display:flex;gap:6px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;min-height:34px}
+#tool .t{font-weight:600;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45%}
+#note{empty-cells:hide}.note{padding:5px 12px;background:var(--accbg);border-bottom:1px solid var(--line);font-size:12px}.note.w{background:#fff1cf;color:#593c00}
+@media(prefers-color-scheme:dark){.note.w{background:#392d10;color:#f1d28a}}
+#view{flex:1;overflow:auto;min-height:0;position:relative}
+pre.t{margin:0;padding:8px 12px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--code);min-height:100%}pre.t.wrap{white-space:pre-wrap;word-break:break-all}
+.ln{display:inline-block;width:4.4em;color:var(--mute);text-align:right;padding-right:1em;user-select:none}mark{background:var(--sel);color:inherit}
+table.g{border-collapse:collapse;width:100%;font-size:12.5px}table.g th{position:sticky;top:0;background:var(--side);border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:4px 8px;text-align:left;white-space:nowrap;cursor:pointer;z-index:1}
+table.g td{border-bottom:1px solid var(--line);padding:2px 8px;white-space:nowrap;max-width:560px;overflow:hidden;text-overflow:ellipsis}
+table.g tr.r:hover td{background:var(--accbg)}table.g tr.r{cursor:pointer}
+.nc2{color:var(--ex)}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--ok)}.dot.n{background:transparent;border:1px solid var(--ex)}
+.vt{width:100%;table-layout:auto}
+#info{border-top:2px solid var(--line);background:var(--side);padding:7px 12px;display:grid;grid-template-columns:max-content 1fr;gap:1px 12px;font-size:12px;max-height:34vh;overflow:auto}
+#info .k{color:var(--mute)}#info .v{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}#info button{font-size:11px;padding:0 5px;margin-left:6px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warnc{color:var(--warn)}
+.empty{padding:40px;color:var(--mute);text-align:center}.ov{padding:16px 22px;max-width:1100px}.ov h2{font-size:14px;margin:16px 0 6px}
+.cards{display:flex;gap:10px;flex-wrap:wrap}.card{border:1px solid var(--line);border-radius:8px;padding:8px 14px;background:var(--side);min-width:120px}.card b{display:block;font-size:20px}.card span{color:var(--mute);font-size:12px}
+.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;border:1px solid var(--line);margin:6px 0}
+a.l{color:var(--acc);cursor:pointer;text-decoration:underline}
+.sq{display:flex;height:100%;min-height:0}.sq .tl{width:240px;border-right:1px solid var(--line);overflow:auto}.sq .tl div{padding:4px 10px;cursor:pointer;border-bottom:1px solid var(--line)}.sq .tl div.on{background:var(--accbg);font-weight:600}.sq .tb{flex:1;min-width:0;display:flex;flex-direction:column}
+.osb{display:inline-block;padding:3px 12px;border-radius:14px;font-weight:700;font-size:13px;color:#fff;letter-spacing:.3px}.osb.windows{background:#0b66c3}.osb.linux{background:#c27a00}.osb.unk{background:#667085}
+.bigid{margin:0 0 14px;padding:12px 16px;border-radius:10px;border:1px solid var(--line);background:var(--side);text-align:left}.bigid b{font-size:17px}.bigid .sub{color:var(--mute)}
+</style></head><body>
+<header><h1>C0F Collection Browser</h1><span class="osb unk" id="osb">?</span><span class="sub" id="hsub">offline viewer · reads the collected files directly · nothing is uploaded</span></header>
+<div id="load"><div class="drop"><div class="bigid" id="bigid" style="display:none"></div><h2>Open a collection</h2>
+ <p>Extract the 7z archive, then choose the extracted collection folder.<br>Files are read on demand from your disk; nothing is embedded in this page and nothing leaves your computer.</p>
+ <p><button id="pick" style="padding:8px 18px;font-size:14px">Choose collection folder…</button></p>
+ <p id="lmsg"></p><input type="file" id="fin" webkitdirectory multiple hidden></div></div>
+<div id="app">
+ <div id="addr"><button id="up" title="Up one level">↑</button><input id="path" spellcheck="false"><button id="go">Go</button></div>
+ <main>
+  <aside id="side"><div id="vtabs"><button data-v="col">Collection</button><button data-v="fs">File system</button><button data-v="art">Artifacts</button></div>
+   <div id="sbar"><input id="q" placeholder="Filter names…"><button id="exp">＋</button><button id="clp">－</button></div><div id="tree"></div></aside>
+  <div id="split"></div>
+  <section id="right"><div id="tool"><span class="t" id="title">Overview</span><span id="tbtn"></span></div><div id="note"></div><div id="view"></div><div id="info"></div></section>
+ </main></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const human=n=>n==null||n===''||isNaN(n)?'':n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(2)+' GB';
+/* ---------------- identity (written by the kit when the report is created) ---------------- */
+let M0={};try{M0=JSON.parse(document.getElementById('c0fmeta').textContent.replace(/^\/\*C0F-META\*\//,''))||{};}catch(e){}
+const OSN=o=>o==='windows'?'Windows':o==='linux'?'Linux':'unknown OS';
+function badge(os,host){const b=$('#osb');b.className='osb '+(os||'unk');b.textContent=(os?OSN(os).toUpperCase():'?')+(host?' · '+host:'');}
+if(M0.os){badge(M0.os,M0.host);document.title='C0F '+OSN(M0.os)+' '+M0.host;const g=$('#bigid');g.style.display='block';g.innerHTML='<span class="osb '+M0.os+'">'+OSN(M0.os).toUpperCase()+'</span> <b>'+esc(M0.host)+'</b><br><span class="sub">collected '+esc(M0.started)+(M0.case?' · case '+esc(M0.case):'')+(M0.kit?' · '+esc(M0.kit):'')+'</span>';}
+/* ---------------- state ---------------- */
+let MISSING=[],MFT=null;
+let FILES=new Map(),META=new Map(),OS='',HOST='',ROOTNAME='',VIEW='col',TREES={},CUR=null,SEL=new Set();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+/* ---------------- CSV ---------------- */
+function parseCSV(t,sep){const rows=[];let r=[],f='',q=false;if(t.charCodeAt(0)===0xFEFF)t=t.slice(1);for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=c;}else if(c==='"'&&f==='')q=true;else if(c===sep){r.push(f);f='';}else if(c==='\n'){r.push(f.replace(/\r$/,''));rows.push(r);r=[];f='';}else f+=c;}if(f!==''||r.length){r.push(f);rows.push(r);}return rows;}
+async function readText(file,max){const b=await file.slice(0,max||file.size).arrayBuffer();return dec(new Uint8Array(b));}
+function dec(u){if(u[0]===0xFF&&u[1]===0xFE)return new TextDecoder('utf-16le').decode(u);if(u[0]===0xFE&&u[1]===0xFF)return new TextDecoder('utf-16be').decode(u);return new TextDecoder('utf-8').decode(u);}
+async function csvOf(rel,max){const f=FILES.get(rel);if(!f)return null;const t=await readText(f,max);return parseCSV(t,rel.endsWith('.tsv')?'\t':',');}
+/* ---------------- load ---------------- */
+$('#pick').onclick=()=>$('#fin').click();
+$('#fin').onchange=async e=>{const list=[...e.target.files];$('#lmsg').textContent='Indexing '+list.length+' files…';await sleep(30);await open(list);};
+async function open(list){
+  let prefix=null;
+  for(const f of list){const p=f.webkitRelativePath;if(/\/99_custody\/manifest\.csv$/.test(p)){prefix=p.slice(0,p.length-'99_custody/manifest.csv'.length);OS='linux';break;}}
+  if(prefix===null){for(const f of list){const p=f.webkitRelativePath;if(/\/hashes\.csv$/.test(p)){const pre=p.slice(0,p.length-'hashes.csv'.length);if(list.some(x=>x.webkitRelativePath===pre+'items.csv')){prefix=pre;OS='windows';break;}}}}
+  if(prefix===null){$('#lmsg').innerHTML='<span class="bad">No C0F collection found in that folder (expected 99_custody/manifest.csv on Linux, or hashes.csv + items.csv on Windows).</span>';return;}
+  ROOTNAME=prefix.replace(/\/$/,'').split('/').pop();FILES=new Map();
+  for(const f of list){const p=f.webkitRelativePath;if(p.startsWith(prefix))FILES.set(p.slice(prefix.length),f);}
+  await loadMeta();
+  const m=ROOTNAME.match(/^([^_]+)_/);HOST=m?m[1]:ROOTNAME;
+  try{const r=await readText(FILES.get(OS==='linux'?'99_custody/report.txt':'report.txt'),20000);const h=r.match(/^Host\s*:\s*(\S+)/m);if(h)HOST=h[1];}catch(e){}
+  document.title='C0F '+(OS==='linux'?'Linux':'Windows')+' '+HOST;badge(OS,HOST);if(M0.os&&(M0.os!==OS||(M0.host&&M0.host.toLowerCase()!==HOST.toLowerCase())))setTimeout(()=>alert('Warning: this report was created for '+OSN(M0.os)+' '+M0.host+' but the folder you opened is '+OSN(OS)+' '+HOST+'.'),50);$('#hsub').textContent=(OS==='linux'?'Linux':'Windows')+' · '+HOST+' · '+FILES.size.toLocaleString()+' files · '+ROOTNAME;
+  $('#load').style.display='none';$('#app').style.display='flex';
+  await buildTrees();setView('col');showOverview();
+}
+async function loadMeta(){
+  META=new Map();
+  if(OS==='linux'){const rows=await csvOf('99_custody/manifest.csv');const h=rows[0],ix={};h.forEach((c,i)=>ix[c]=i);const top=ROOTNAME+'/';
+    for(const r of rows.slice(1)){let ap=r[ix.archive_path]||'';if(ap.startsWith(top))ap=ap.slice(top.length);if(!ap)continue;const cop=(r[ix.method]||'').startsWith('COPY');
+      META.set(ap,{size:+r[ix.size],sha:r[ix.sha256],md5:r[ix.md5],mt:r[ix.orig_mtime],ct:r[ix.orig_ctime],at:r[ix.orig_atime],col:r[ix.collected_utc],it:r[ix.item_id],st:r[ix.status],o:cop?r[ix.source]:null,src:cop?null:(r[ix.method]+': '+r[ix.source]),det:'mode '+r[ix.mode]+'  uid '+r[ix.uid]+'  gid '+r[ix.gid]+'  inode '+r[ix.inode]});}
+  }else{const rows=await csvOf('hashes.csv');for(const r of rows.slice(1)){const rel=r[0].replace(/\\/g,'/');const m=rel.match(/^raw\/files\/([A-Za-z])\/(.*)$/);
+      META.set(rel,{size:+r[1],sha:r[2],md5:r[3],mt:r[4],o:m?m[1].toUpperCase()+':\\'+m[2].replace(/\//g,'\\'):null,src:m?'c0f.exe raw copy from the volume':(rel.startsWith('parsed/')?'c0f.exe parser output':rel.startsWith('live/')?'c0f.exe live data (Windows API)':null)});}}
+}
+/* ---------------- trees ---------------- */
+function mk(name){return{n:name,d:new Map(),f:[],c:0,p:''};}
+function addPath(root,parts,leaf){let n=root;for(let i=0;i<parts.length-1;i++){let c=n.d.get(parts[i]);if(!c){c=mk(parts[i]);c.p=n.p?n.p+'\u0001'+parts[i]:parts[i];n.d.set(parts[i],c);}n=c;}n.f.push(leaf);}
+function count(n){n.c=n.f.length;for(const c of n.d.values())n.c+=count(c);return n.c;}
+async function buildTrees(){
+  // scope = the collection folder only: files present + files the kit recorded but that are no longer in the folder
+  MISSING=[];for(const [rel,m] of META){if(!FILES.has(rel)&&(m.st==null||m.st==='OK'||m.st==='COLLECTED'||m.st==='PARTIAL'))MISSING.push(rel);}
+  const col=mk('');for(const [rel,f] of FILES)addPath(col,rel.split('/'),{n:rel.split('/').pop(),rel,size:f.size});
+  for(const rel of MISSING){const m=META.get(rel);addPath(col,rel.split('/'),{n:rel.split('/').pop(),rel,size:m.size,missing:true,mt:m.mt});}
+  count(col);TREES.col=col;
+  const fs=mk('');
+  for(const [rel,m] of META){if(!m.o)continue;const present=FILES.has(rel);if(!present&&!MISSING.includes(rel))continue;const parts=OS==='windows'?m.o.split('\\'):m.o.split('/').filter(x=>x!=='');
+    addPath(fs,parts,{n:parts[parts.length-1],rel,size:m.size,mt:m.mt,missing:!present});}
+  count(fs);TREES.fs=fs;
+  TREES.art=await buildArtifacts();
+}
+function missIn(n){let k=n.f.filter(x=>x.missing).length;for(const c of n.d.values())k+=missIn(c);return k;}
+function dirOf(root,path){let n=root;for(const x of path){n=n.d.get(x);if(!n)return null;}return n;}
+/* ---------------- left pane ---------------- */
+function setView(v){VIEW=v;document.querySelectorAll('#vtabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('#q').value='';renderTree();if(v==='art')showArtHome();}
+document.querySelectorAll('#vtabs button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+function renderTree(){
+  const tr=$('#tree');tr.innerHTML='';const q=$('#q').value.trim().toLowerCase();
+  if(VIEW==='art'){TREES.art.forEach((a,i)=>{const d=document.createElement('div');d.className='nd'+(CUR&&CUR.art===i?' sel':'');d.innerHTML='<span class="tw"></span><span class="nm">'+esc(a.name)+'</span><span class="ct">'+(a.badge||'')+'</span>';d.onclick=()=>openArtifact(i);tr.appendChild(d);});return;}
+  const root=TREES[VIEW];const sep=OS==='windows'&&VIEW==='fs'?'\\':'/';
+  function walk(n,depth){[...n.d.values()].sort((a,b)=>a.n.localeCompare(b.n)).forEach(c=>{if(q&&!c.n.toLowerCase().includes(q)&&!hasMatch(c,q))return;
+      const open=q||SEL.has(VIEW+c.p);const d=document.createElement('div');d.className='nd'+(CUR&&CUR.dir===c?' sel':'');d.style.paddingLeft=(8+depth*14)+'px';
+      d.innerHTML='<span class="tw">'+(c.d.size?(open?'▼':'▶'):'')+'</span><span>📁</span><span class="nm">'+esc(driveName(c,depth))+'</span><span class="ct">'+c.c+'</span>';
+      d.onclick=()=>{const k=VIEW+c.p;if(SEL.has(k)&&CUR&&CUR.dir===c)SEL.delete(k);else SEL.add(k);openDir(c);};tr.appendChild(d);if(open&&c.d.size)walk(c,depth+1);});}
+  walk(root,0);
+}
+function driveName(c,depth){return c.n;}
+function hasMatch(n,q){for(const c of n.d.values())if(c.n.toLowerCase().includes(q)||hasMatch(c,q))return true;return n.f.some(f=>f.n.toLowerCase().includes(q));}
+$('#q').oninput=renderTree;
+$('#exp').onclick=()=>{(function w(n){for(const c of n.d.values()){SEL.add(VIEW+c.p);w(c);}})(TREES[VIEW]);renderTree();};
+$('#clp').onclick=()=>{SEL=new Set();renderTree();};
+/* ---------------- address / listing ---------------- */
+function pathStr(n){if(!n||!n.p)return OS==='windows'&&VIEW==='fs'?'':'/';const parts=n.p.split('\u0001');if(OS==='windows'&&VIEW==='fs')return parts.join('\\');return VIEW==='fs'?'/'+parts.join('/'):parts.join('/');}
+function openDir(n){
+  CUR={dir:n};$('#note').innerHTML='';$('#tbtn').innerHTML='';
+  const path=pathStr(n);$('#path').value=path;$('#title').textContent=path||'(root)';
+  const rows=[];for(const c of [...n.d.values()].sort((a,b)=>a.n.localeCompare(b.n)))rows.push({dir:c,name:c.n,size:null,mt:c.mt||'',cnt:c.c,miss:missIn(c)});
+  for(const f of n.f.slice().sort((a,b)=>a.n.localeCompare(b.n)))rows.push({file:f,name:f.n,size:f.size,mt:f.mt||'',miss:f.missing?1:0});
+  const showSha=VIEW==='col'||true;let h='<table class="g"><thead><tr><th>Name</th><th>Size</th><th>Modified</th>'+'<th>Status</th>'+'<th>SHA-256</th><th>'+(VIEW==='col'?'Original path / source':'Details')+'</th></tr></thead><tbody>';
+  rows.forEach((r,i)=>{const rel=r.file?(r.file.rel):null;const m=rel?META.get(rel):null;
+    h+='<tr class="r" data-i="'+i+'"><td>'+(r.dir?'📁 ':'📄 ')+esc(r.name)+'</td><td>'+(r.dir?'<span class="nc2">'+r.cnt+' items</span>':esc(human(r.size)))+'</td><td>'+esc(r.mt)+'</td>'+'<td>'+(r.miss?'<span class="bad">'+(r.dir?r.miss+' MISSING':'MISSING')+'</span>':'<span class="ok">present</span>')+'</td>'+'<td>'+esc(m&&m.sha?m.sha.slice(0,16)+'…':'')+'</td><td>'+esc(m?(VIEW==='col'?(m.o||m.src||''):(m.it||'')):'')+'</td></tr>';});
+  if(!rows.length)h+='<tr><td colspan="6" class="empty">Empty folder</td></tr>';
+  $('#view').innerHTML=h+'</tbody></table>';
+  $('#view').querySelectorAll('tr.r').forEach(tr=>tr.onclick=()=>{const r=rows[+tr.dataset.i];if(r.dir){SEL.add(VIEW+r.dir.p);renderTree();openDir(r.dir);}else openFile(r.file);});
+  $('#info').innerHTML='<span class="k">Folder</span><span class="v">'+esc(path||'(root)')+'</span><span class="k">Contains</span><span class="v">'+n.c.toLocaleString()+' files, '+n.d.size+' sub-folders</span>'+'';
+  renderTree();
+}
+$('#up').onclick=()=>{if(!CUR||!CUR.dir)return;const n=CUR.dir;if(!n.p)return;const parts=n.p.split('\u0001');parts.pop();const par=dirOf(TREES[VIEW],parts);if(par)openDir(par);};
+function goPath(){let s=$('#path').value.trim();let parts;if(OS==='windows'&&VIEW==='fs'){s=s.replace(/\//g,'\\').replace(/\\$/,'');parts=s?s.split('\\'):[];if(parts.length&&!parts[0].endsWith(':'))parts[0]=parts[0].toUpperCase()+':';}else parts=s.split('/').filter(x=>x!=='');
+  // drive keys are as stored (case): find case-insensitively
+  let n=TREES[VIEW];for(const x of parts){let c=n.d.get(x)||[...n.d.values()].find(y=>y.n.toLowerCase()===x.toLowerCase());if(!c){$('#path').style.outline='2px solid var(--bad)';return;}n=c;}$('#path').style.outline='';SEL.add(VIEW+n.p);openDir(n);}
+$('#go').onclick=goPath;$('#path').onkeydown=e=>{if(e.key==='Enter')goPath();};
+/* ---------------- file viewer ---------------- */
+let FV=null;
+async function openFile(leaf){
+  const rel=leaf.rel;CUR={file:leaf};$('#note').innerHTML='';
+  const m=rel?META.get(rel):null,f=rel?FILES.get(rel):null;
+  
+  $('#title').textContent=(m&&m.o)||rel||leaf.n;if(m&&m.o)$('#path').value=m.o;else if(rel)$('#path').value=rel;
+  if(!f){$('#view').innerHTML='<div class="empty"><b class="bad" style="font-size:18px">MISSING FILE</b><br><br>The toolkit recorded this file at collection time, but it is not in the folder now.<br>It was probably removed, deleted, renamed or not extracted from the archive.<br>Its recorded path, size, times and hashes are shown below.</div>';fileInfo(leaf,m,null);return;}
+  FV={rel,f,m,leaf,off:0,mode:'text'};
+  const head=new Uint8Array(await f.slice(0,8192).arrayBuffer());FV.head=head;
+  const lower=leaf.n.toLowerCase();
+  if(/\.(png|jpe?g|gif|bmp|ico|webp)$/.test(lower)){$('#view').innerHTML='<img style="max-width:96%;margin:12px;border:1px solid var(--line)" src="'+URL.createObjectURL(f)+'">';fileInfo(leaf,m,f);return;}
+  if(isSQLite(head)){FV.mode='sql';await openSQL();fileInfo(leaf,m,f);return;}
+  FV.text=isText(head);FV.mode=FV.text?((/\.(csv|tsv)$/.test(lower))?'table':'text'):'hex';
+  toolbar();await drawFile();fileInfo(leaf,m,f);
+}
+function isText(b){if(!b.length)return true;if((b[0]===0xFF&&b[1]===0xFE)||(b[0]===0xFE&&b[1]===0xFF)||(b[0]===0xEF&&b[1]===0xBB))return true;if(b.includes(0))return false;try{new TextDecoder('utf-8',{fatal:true}).decode(b.slice(0,8000));return true;}catch(e){let bad=0;const s=new TextDecoder().decode(b);for(const c of s)if(c==='\ufffd')bad++;return bad<20;}}
+function toolbar(){const t=$('#tbtn');t.innerHTML='';const add=(l,fn,on)=>{const b=document.createElement('button');b.textContent=l;if(on)b.className='on';b.onclick=fn;t.appendChild(b);t.appendChild(document.createTextNode(' '));};
+  if(FV.text){add('Text',()=>{FV.mode='text';toolbar();drawFile();},FV.mode==='text');if(/\.(csv|tsv)$/.test(FV.leaf.n.toLowerCase()))add('Table',()=>{FV.mode='table';toolbar();drawFile();},FV.mode==='table');}
+  add('Hex',()=>{FV.mode='hex';FV.off=0;toolbar();drawFile();},FV.mode==='hex');
+  if(FV.mode==='text'){const w=document.createElement('label');w.innerHTML='<input type="checkbox" id="wrap"> wrap';w.onchange=drawFile;t.appendChild(w);const fi=document.createElement('input');fi.id='find';fi.placeholder='Find…';fi.style.width='120px';fi.oninput=drawFile;t.appendChild(fi);}}
+const TXT_CHUNK=2*1048576;
+async function drawFile(){
+  const v=$('#view'),f=FV.f;
+  if(FV.mode==='hex'){const n=65536;const u=new Uint8Array(await f.slice(FV.off,FV.off+n).arrayBuffer());v.innerHTML='<div style="padding:6px 12px"><button id="hp">◀ prev 64 KB</button> <button id="hn">next 64 KB ▶</button> <span class="nc2">offset '+FV.off.toString(16)+' of '+f.size.toString(16)+'</span></div><pre class="t">'+esc(hexdump(u,FV.off))+'</pre>';$('#hp').onclick=()=>{FV.off=Math.max(0,FV.off-n);drawFile();};$('#hn').onclick=()=>{if(FV.off+n<f.size){FV.off+=n;drawFile();}};return;}
+  const lim=Math.min(f.size,FV.lim||TXT_CHUNK);const t=await readText(f,lim);
+  $('#note').innerHTML=lim<f.size?'<div class="note w">Showing the first '+human(lim)+' of '+human(f.size)+'. <a class="l" id="more">load '+human(Math.min(TXT_CHUNK*4,f.size-lim))+' more</a></div>':'';
+  if(lim<f.size)$('#more').onclick=()=>{FV.lim=lim+TXT_CHUNK*4;drawFile();};
+  if(FV.mode==='table'){const sep=FV.leaf.n.toLowerCase().endsWith('.tsv')?'\t':',';const rows=parseCSV(t,sep);table(v,rows[0]||[],rows.slice(1));return;}
+  const fq=($('#find')||{}).value||'';let n=0;const lines=t.split('\n');
+  const html=lines.map((l,k)=>{let s=esc(l);if(fq.length>1){const re=new RegExp(fq.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/&/g,'&amp;'),'gi');s=s.replace(re,x=>{n++;return '<mark>'+x+'</mark>';});}return '<span class="ln">'+(k+1)+'</span>'+s;}).join('\n');
+  v.innerHTML='<pre class="t'+(($('#wrap')||{}).checked?' wrap':'')+'">'+html+'</pre>';
+}
+function hexdump(u,base){let o='';for(let i=0;i<u.length;i+=16){const ch=u.subarray(i,i+16);let h='',a='';for(let k=0;k<16;k++){if(k<ch.length){h+=ch[k].toString(16).padStart(2,'0')+' ';a+=(ch[k]>=32&&ch[k]<127)?String.fromCharCode(ch[k]):'.';}else h+='   ';if(k===7)h+=' ';}o+=(base+i).toString(16).padStart(8,'0')+'  '+h+' |'+a+'|\n';}return o;}
+/* ---------------- virtual table ---------------- */
+function table(host,head,rows,opts){
+  opts=opts||{};let view=rows,sortc=-1,asc=true;const RH=22;
+  host.innerHTML='<div style="display:flex;flex-direction:column;height:100%"><div style="padding:5px 10px;border-bottom:1px solid var(--line)"><input id="tf" placeholder="Filter rows (all columns)…" style="width:280px"> <span class="nc2" id="tc"></span></div><div id="tv" style="flex:1;overflow:auto"><table class="g" id="gt"><thead></thead><tbody></tbody></table></div></div>';
+  const tv=host.querySelector('#tv'),tb=host.querySelector('tbody'),th=host.querySelector('thead');
+  const hh=()=>'<tr>'+head.map((c,k)=>'<th data-k="'+k+'">'+esc(c)+(k===sortc?(asc?' ▲':' ▼'):'')+'</th>').join('')+'</tr>';
+  const paint=()=>{const total=view.length,top=tv.scrollTop,first=Math.max(0,Math.floor(top/RH)-20),cnt=Math.ceil(tv.clientHeight/RH)+40,last=Math.min(total,first+cnt);
+    let h='<tr style="height:'+(first*RH)+'px"><td colspan="'+head.length+'" style="padding:0;border:0"></td></tr>';
+    for(let i=first;i<last;i++){const r=view[i];h+='<tr class="r" style="height:'+RH+'px" data-i="'+i+'">'+head.map((_,k)=>'<td title="'+esc(r[k])+'">'+esc(r[k])+'</td>').join('')+'</tr>';}
+    h+='<tr style="height:'+Math.max(0,(total-last)*RH)+'px"><td colspan="'+head.length+'" style="padding:0;border:0"></td></tr>';tb.innerHTML=h;host.querySelector('#tc').textContent=total.toLocaleString()+' row(s)';};
+  th.innerHTML=hh();paint();tv.onscroll=paint;
+  th.onclick=e=>{const t=e.target.closest('th');if(!t)return;const k=+t.dataset.k;asc=(sortc===k)?!asc:true;sortc=k;view=view.slice().sort((x,y)=>{const a=x[k]||'',c=y[k]||'';const na=parseFloat(a),nc=parseFloat(c);const r=(!isNaN(na)&&!isNaN(nc)&&/^[-\d.eE+]+$/.test(a)&&/^[-\d.eE+]+$/.test(c))?na-nc:String(a).localeCompare(String(c));return asc?r:-r;});th.innerHTML=hh();tv.scrollTop=0;paint();};
+  host.querySelector('#tf').oninput=e=>{const q=e.target.value.toLowerCase();view=q?rows.filter(r=>r.some(c=>String(c).toLowerCase().includes(q))):rows;tv.scrollTop=0;paint();};
+  tb.onclick=e=>{const tr=e.target.closest('tr.r');if(tr&&opts.onrow)opts.onrow(view[+tr.dataset.i]);};
+}
+/* ---------------- SQLite reader (read-only, own code) ---------------- */
+function isSQLite(h){return h.length>16&&new TextDecoder().decode(h.slice(0,15))==='SQLite format 3';}
+class SQ{
+  constructor(buf){this.b=new Uint8Array(buf);this.dv=new DataView(buf);let ps=this.dv.getUint16(16);this.ps=ps===1?65536:ps;this.res=this.b[20];this.U=this.ps-this.res;this.enc=this.dv.getUint32(56)||1;this.np=Math.floor(this.b.length/this.ps);}
+  pg(n){return (n-1)*this.ps;}
+  varint(o){let v=0n,i=0;for(;i<8;i++){const c=this.b[o+i];v=(v<<7n)|BigInt(c&0x7f);if(!(c&0x80))return[Number(v),i+1];}v=(v<<8n)|BigInt(this.b[o+8]);return[Number(BigInt.asIntN(64,v)),9];}
+  str(o,n){const s=this.b.subarray(o,o+n);return this.enc===1?new TextDecoder().decode(s):new TextDecoder(this.enc===2?'utf-16le':'utf-16be').decode(s);}
+  record(buf){ // buf: Uint8Array payload
+    let [hl,p]=vi(buf,0);const ser=[];while(p<hl){const [s,l]=vi(buf,p);ser.push(s);p+=l;}let o=hl;const out=[];const dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength);
+    for(const s of ser){if(s===0)out.push(null);else if(s===8)out.push(0);else if(s===9)out.push(1);else if(s>=1&&s<=6){const n=[0,1,2,3,4,6,8][s];let v=0n;for(let k=0;k<n;k++)v=(v<<8n)|BigInt(buf[o+k]);v=BigInt.asIntN(n*8,v);out.push(Number(v));o+=n;continue;}
+      else if(s===7){out.push(dv.getFloat64(o));o+=8;continue;}else if(s>=12){const n=s%2===0?(s-12)/2:(s-13)/2;const sl=buf.subarray(o,o+n);out.push(s%2===0?sl:(this.enc===1?new TextDecoder().decode(sl):new TextDecoder(this.enc===2?'utf-16le':'utf-16be').decode(sl)));o+=n;continue;}}
+    return out;}
+  payload(off,P){const U=this.U,X=U-35;if(P<=X)return this.b.subarray(off,off+P);const M=Math.floor((U-12)*32/255)-23;let K=M+((P-M)%(U-4));if(K>X)K=M;const out=new Uint8Array(P);out.set(this.b.subarray(off,off+K),0);let got=K,ov=this.dv.getUint32(off+K);while(got<P&&ov&&ov<=this.np){const po=this.pg(ov);const next=this.dv.getUint32(po);const n=Math.min(U-4,P-got);out.set(this.b.subarray(po+4,po+4+n),got);got+=n;ov=next;}return out;}
+  *scan(root,limit){ // table b-tree rows: yields [rowid, values]
+    const st=[root];let n=0;const seen=new Set();
+    while(st.length){const pn=st.pop();if(seen.has(pn)||pn<1||pn>this.np)continue;seen.add(pn);const o=this.pg(pn),hb=pn===1?100:0,t=this.b[o+hb];const nc=this.dv.getUint16(o+hb+3);
+      if(t===0x0d){const ptr=o+hb+8;for(let i=0;i<nc;i++){let c=o+this.dv.getUint16(ptr+i*2);let [P,l1]=this.varint(c);c+=l1;let [rid,l2]=this.varint(c);c+=l2;let rec;try{rec=this.record(this.payload(c,P));}catch(e){continue;}yield[rid,rec];if(++n>=limit)return;}}
+      else if(t===0x05){const ptr=o+hb+12;const kids=[];for(let i=0;i<nc;i++)kids.push(this.dv.getUint32(o+this.dv.getUint16(ptr+i*2)));kids.push(this.dv.getUint32(o+hb+8));for(let i=kids.length-1;i>=0;i--)st.push(kids[i]);}}
+  }
+  tables(){const out=[];for(const [rid,r] of this.scan(1,100000)){if(r[0]==='table')out.push({name:r[1],root:r[3],sql:r[4]||''});}return out;}
+}
+function vi(b,o){let v=0n,i=0;for(;i<8;i++){const c=b[o+i];v=(v<<7n)|BigInt(c&0x7f);if(!(c&0x80))return[Number(v),i+1];}v=(v<<8n)|BigInt(b[o+8]);return[Number(BigInt.asIntN(64,v)),9];}
+function colsOf(sql){const m=sql.match(/\(([\s\S]*)\)/);if(!m)return[];const parts=[];let d=0,cur='';for(const c of m[1]){if(c==='(')d++;if(c===')')d--;if(c===','&&d===0){parts.push(cur);cur='';}else cur+=c;}parts.push(cur);
+  return parts.map(s=>s.trim()).filter(s=>s&&!/^(primary|unique|foreign|check|constraint)\b/i.test(s)).map(s=>{const t=s.match(/^("[^"]+"|`[^`]+`|\[[^\]]+\]|\S+)\s*(\w+)?/);const nm=t[1].replace(/^["`\[]|["`\]]$/g,'');return{n:nm,pk:/primary\s+key/i.test(s)&&/integer/i.test(t[2]||'')};});}
+async function openSQ(file){const db=new SQ(await file.arrayBuffer());const tabs=db.tables();return{db,tabs};}
+function rowsOf(db,t,limit){const cols=colsOf(t.sql);const rows=[];for(const [rid,r] of db.scan(t.root,limit)){rows.push(cols.map((c,i)=>c.pk&&r[i]==null?rid:r[i]));}return{cols:cols.map(c=>c.n),rows};}
+const cell=v=>v==null?'':(v instanceof Uint8Array?(v.length>32?'['+v.length+' bytes] ':'')+[...v.slice(0,32)].map(x=>x.toString(16).padStart(2,'0')).join(''):String(v));
+async function openSQL(){
+  const {db,tabs}=await openSQ(FV.f);$('#tbtn').innerHTML='<span class="nc2">SQLite database</span>';$('#note').innerHTML='<div class="note">SQLite database read directly (read-only). A -wal / -journal file next to it is not replayed.</div>';
+  const v=$('#view');v.innerHTML='<div class="sq"><div class="tl" id="tl"></div><div class="tb" id="tbx"></div></div>';
+  const tl=$('#tl');const pick=i=>{tl.querySelectorAll('div').forEach((d,k)=>d.classList.toggle('on',k===i));const t=tabs[i];const {cols,rows}=rowsOf(db,t,200000);table($('#tbx'),cols,rows.map(r=>r.map(cell)));};
+  tabs.forEach((t,i)=>{const d=document.createElement('div');d.textContent=t.name;d.onclick=()=>pick(i);tl.appendChild(d);});if(tabs.length)pick(Math.max(0,tabs.findIndex(t=>/^(urls|moz_places|logins|downloads)$/.test(t.name))));
+}
+/* ---------------- file info bar ---------------- */
+async function fileInfo(leaf,m,f){
+  const R=[];const row=(k,v,x)=>R.push('<span class="k">'+k+'</span><span class="v">'+v+(x||'')+'</span>');
+  const full=(m&&m.o)||(leaf.mft?pathOfMft(leaf):null)||(FV?FV.rel:leaf.n);
+  row('Full path',esc(full),' <button onclick="navigator.clipboard&&navigator.clipboard.writeText(this.parentNode.firstChild.textContent)">copy</button>');
+  if(m&&m.o&&FV&&FV.rel)row('In collection',esc(FV.rel));if(m&&m.src)row('Collected by',esc(m.src));
+  row('Size',(m&&m.size!=null?m.size:(leaf.size||0)).toLocaleString()+' bytes ('+human(m&&m.size!=null?m.size:leaf.size)+')');
+  if(m&&m.mt)row('Modified',esc(m.mt)+(m.ct?'  <span style="opacity:.7">· changed '+esc(m.ct)+'</span>':'')+(m.at?'  <span style="opacity:.7">· accessed '+esc(m.at)+'</span>':''));else if(leaf.mt)row('Modified',esc(leaf.mt));
+  if(leaf.mft){const t=leaf.mft;row('MFT','record '+esc(t.rec)+' · in use '+esc(t.inuse)+' · attributes '+esc(t.attr));row('$STANDARD_INFORMATION','created '+esc(t.sic)+' · modified '+esc(t.sim)+' · MFT '+esc(t.simft)+' · accessed '+esc(t.sia));row('$FILE_NAME','created '+esc(t.fnc)+' · modified '+esc(t.fnm));if(t.tf==='1')row('Flag','<span class="warnc">$SI created is earlier than $FN created (possible timestomping, needs review)</span>');}
+  if(m&&m.col)row('Collected (UTC)',esc(m.col));
+  if(m&&m.sha)row('SHA-256',esc(m.sha),' <button onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+m.sha+'\')">copy</button> <button id="vh">verify against file</button><span id="vr"></span>');
+  if(m&&m.md5)row('MD5',esc(m.md5));if(m&&m.det)row('Details',esc(m.det));if(m&&m.it)row('Item',esc(m.it)+(m.st?' · status '+esc(m.st):''));
+  $('#info').innerHTML=R.join('');
+  const vh=document.getElementById('vh');if(vh&&f)vh.onclick=async()=>{vh.disabled=true;$('#vr').textContent=' computing…';const h=await sha256File(f);$('#vr').innerHTML=h===m.sha?' <span class="ok">✔ file on disk matches the recorded SHA-256</span>':' <span class="bad">✘ differs from the recorded SHA-256</span>';vh.disabled=false;};
+}
+function pathOfMft(leaf){return leaf.n;}
+async function sha256File(file){ // streaming SHA-256
+  const K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+  const H=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);const W=new Uint32Array(64);
+  const blk=(d,o)=>{for(let i=0;i<16;i++)W[i]=(d[o+i*4]<<24)|(d[o+i*4+1]<<16)|(d[o+i*4+2]<<8)|d[o+i*4+3];for(let i=16;i<64;i++){const a=W[i-15],b=W[i-2];const s0=((a>>>7)|(a<<25))^((a>>>18)|(a<<14))^(a>>>3),s1=((b>>>17)|(b<<15))^((b>>>19)|(b<<13))^(b>>>10);W[i]=(W[i-16]+s0+W[i-7]+s1)|0;}
+    let [a,b,c,d2,e,f,g,h]=H;for(let i=0;i<64;i++){const S1=((e>>>6)|(e<<26))^((e>>>11)|(e<<21))^((e>>>25)|(e<<7)),ch=(e&f)^(~e&g),t1=(h+S1+ch+K[i]+W[i])|0,S0=((a>>>2)|(a<<30))^((a>>>13)|(a<<19))^((a>>>22)|(a<<10)),mj=(a&b)^(a&c)^(b&c),t2=(S0+mj)|0;h=g;g=f;f=e;e=(d2+t1)|0;d2=c;c=b;b=a;a=(t1+t2)|0;}
+    H[0]+=a;H[1]+=b;H[2]+=c;H[3]+=d2;H[4]+=e;H[5]+=f;H[6]+=g;H[7]+=h;};
+  let tail=new Uint8Array(0),total=0;const CH=4*1048576;
+  for(let off=0;off<file.size;off+=CH){let d=new Uint8Array(await file.slice(off,off+CH).arrayBuffer());total+=d.length;if(tail.length){const m=new Uint8Array(tail.length+d.length);m.set(tail);m.set(d,tail.length);d=m;}const full=d.length-(d.length%64);for(let o=0;o<full;o+=64)blk(d,o);tail=d.slice(full);}
+  const pad=new Uint8Array(((tail.length+9+63)>>6)<<6);pad.set(tail);pad[tail.length]=0x80;const dv=new DataView(pad.buffer);dv.setUint32(pad.length-8,Math.floor(total/0x20000000));dv.setUint32(pad.length-4,(total<<3)>>>0);for(let o=0;o<pad.length;o+=64)blk(pad,o);
+  return [...H].map(x=>(x>>>0).toString(16).padStart(8,'0')).join('');
+}
+/* ---------------- overview ---------------- */
+async function showOverview(){
+  CUR={ov:1};$('#title').textContent='Overview · '+HOST;$('#tbtn').innerHTML='';$('#note').innerHTML='';$('#path').value='';
+  let items=[];try{const rows=await csvOf(OS==='linux'?'99_custody/items.tsv':'items.csv');const h=rows[0];const si=h.indexOf('status');items=rows.slice(1).map(r=>r[si]).filter(Boolean);}catch(e){}
+  const cnt={};items.forEach(s=>cnt[s]=(cnt[s]||0)+1);const tot=items.length||1;const col={OK:'#1a7f4b',EMPTY:'#b26a00',NOT_FOUND:'#8a93a5',SKIPPED:'#8a93a5',FAILED:'#b42318',DENIED:'#b42318',PARTIAL:'#b26a00'};
+  let size=0;for(const m of META.values())size+=m.size||0;
+  let h='<div class="ov"><div class="cards"><div class="card"><b>'+FILES.size.toLocaleString()+'</b><span>files in collection</span></div><div class="card"><b>'+human(size)+'</b><span>recorded size</span></div>'+'<div class="card" style="'+(MISSING.length?'border-color:var(--bad)':'')+'"><b class="'+(MISSING.length?'bad':'ok')+'">'+MISSING.length+'</b><span>missing files</span></div>'+Object.keys(cnt).map(k=>'<div class="card"><b>'+cnt[k]+'</b><span>items '+esc(k)+'</span></div>').join('')+'</div>';
+  h+='<div class="bar">'+Object.keys(cnt).map(k=>'<span title="'+k+' '+cnt[k]+'" style="width:'+(100*cnt[k]/tot)+'%;background:'+(col[k]||'#5b7fd6')+'"></span>').join('')+'</div>';
+  h+='<h2>Start here</h2>';[OS==='linux'?'99_custody/report.txt':'report.txt',OS==='linux'?'99_custody/chain-of-custody.txt':'custody.txt',OS==='linux'?'99_custody/items.tsv':'items.csv',OS==='linux'?'99_custody/failures.csv':'failures.csv'].forEach(r=>{if(FILES.has(r))h+='<div><a class="l" data-rel="'+esc(r)+'">'+esc(r)+'</a></div>';});
+  if(MISSING.length){h+='<h2 class="bad">Missing files ('+MISSING.length+')</h2><div class="nc2">Recorded by the toolkit but not in this folder (removed, deleted or not extracted):</div>'+MISSING.slice(0,200).map((r,i)=>'<div><a class="l" data-miss="'+i+'">'+esc((META.get(r).o)||r)+'</a></div>').join('')+(MISSING.length>200?'<div class="nc2">… and '+(MISSING.length-200)+' more (see the Missing files artifact)</div>':'');}
+  h+='<h2>Browse</h2><div>Only what the toolkit collected is shown. <b>Collection</b> = the folders exactly as the toolkit stored them · <b>File system</b> = the original paths of the collected files · <b>Artifacts</b> = parsed browser history, downloads, saved logins'+(OS==='windows'?', MFT, event logs, Prefetch, registry':'')+' and more.</div></div>';
+  $('#view').innerHTML=h;$('#view').querySelectorAll('a[data-miss]').forEach(a=>a.onclick=()=>{const r=MISSING[+a.dataset.miss];setView('col');openFile({n:r.split('/').pop(),rel:r,size:META.get(r).size,missing:true});});$('#view').querySelectorAll('a[data-rel]').forEach(a=>a.onclick=()=>{VIEW='col';setView('col');openFile({n:a.dataset.rel.split('/').pop(),rel:a.dataset.rel,size:FILES.get(a.dataset.rel).size});});
+  $('#info').innerHTML='<span class="k">Collection</span><span class="v">'+esc(ROOTNAME)+'</span>';
+}
+/* ---------------- artifacts ---------------- */
+const CHROME=/(^|\/)(Google\/Chrome|Chromium|Microsoft\/Edge|BraveSoftware\/Brave-Browser|Vivaldi|Opera Software\/Opera Stable|google-chrome|chromium|microsoft-edge|brave-browser|BraveSoftware)\/.*?\/(History|Login Data)$|(^|\/)(google-chrome|chromium|microsoft-edge)\/(Default|Profile \d+)\/(History|Login Data)$/i;
+function origOf(rel){const m=META.get(rel);return (m&&m.o)||rel;}
+function browserOf(p){const x=p.replace(/\\/g,'/');const b=(/Edge|microsoft-edge/i.test(x)?'Edge':/Brave/i.test(x)?'Brave':/Vivaldi/i.test(x)?'Vivaldi':/Opera/i.test(x)?'Opera':/Chromium|chromium/.test(x)?'Chromium':/Firefox|\.mozilla/i.test(x)?'Firefox':'Chrome');const u=x.match(/\/(?:Users|home)\/([^\/]+)\//);const pr=x.match(/\/(Default|Profile \d+)\//)||x.match(/\/Profiles\/([^\/]+)\//)||x.match(/\.mozilla\/firefox\/([^\/]+)\//);return{b,user:u?u[1]:(x.startsWith('/root')?'root':''),prof:pr?pr[1]:''};}
+const wk=v=>{if(v==null||v==='')return'';v=Number(v);if(!v)return'';const ms=v/1000-11644473600000;return isNaN(ms)||ms<0||ms>4e12?'':new Date(ms).toISOString().replace('T',' ').replace(/\.\d+Z/,'Z');};
+const pr=v=>{if(v==null||v==='')return'';v=Number(v);if(!v)return'';const ms=v/1000;return ms>4e12?'':new Date(ms).toISOString().replace('T',' ').replace(/\.\d+Z/,'Z');};
+const unx=v=>{if(v==null||v==='')return'';v=Number(v);return v?new Date(v*1000).toISOString().replace('T',' ').replace(/\.\d+Z/,'Z'):'';};
+const STATE={0:'in progress',1:'complete',2:'cancelled',3:'interrupted',4:'interrupted'};
+function findBrowserFiles(){const out={chromeHist:[],chromeLogin:[],ffPlaces:[],ffLogins:[]};for(const rel of FILES.keys()){const o=origOf(rel);const base=o.replace(/\\/g,'/').split('/').pop();const x=o.replace(/\\/g,'/');
+  if(/^(History)$/.test(base)&&/(Chrome|Chromium|Edge|Brave|Vivaldi|Opera|google-chrome|chromium|microsoft-edge)/i.test(x)&&/\/(Default|Profile \d+|[^\/]+)\/History$/.test(x))out.chromeHist.push(rel);
+  else if(base==='Login Data'&&/(Chrome|Chromium|Edge|Brave|Vivaldi|Opera|google-chrome|chromium|microsoft-edge)/i.test(x))out.chromeLogin.push(rel);
+  else if(base==='places.sqlite'&&/(Firefox|\.mozilla)/i.test(x))out.ffPlaces.push(rel);
+  else if(base==='logins.json'&&/(Firefox|\.mozilla)/i.test(x))out.ffLogins.push(rel);}return out;}
+async function collectWeb(kind){
+  const B=findBrowserFiles();const rows=[];const msgs=[];
+  const loop=async(list,fn)=>{for(const rel of list){try{await fn(rel);}catch(e){msgs.push(rel+': '+e.message);}}};
+  if(kind==='history'){
+    await loop(B.chromeHist,async rel=>{const bi=browserOf(origOf(rel));const {db,tabs}=await openSQ(FILES.get(rel));const t=tabs.find(x=>x.name==='urls');if(!t)return;const {cols,rows:rs}=rowsOf(db,t,500000);const ix=n=>cols.indexOf(n);rs.forEach(r=>rows.push([bi.b,bi.user,bi.prof,r[ix('url')],r[ix('title')],r[ix('visit_count')],r[ix('typed_count')],wk(r[ix('last_visit_time')]),rel]));});
+    await loop(B.ffPlaces,async rel=>{const bi=browserOf(origOf(rel));const {db,tabs}=await openSQ(FILES.get(rel));const t=tabs.find(x=>x.name==='moz_places');if(!t)return;const {cols,rows:rs}=rowsOf(db,t,500000);const ix=n=>cols.indexOf(n);rs.forEach(r=>rows.push([bi.b,bi.user,bi.prof,r[ix('url')],r[ix('title')],r[ix('visit_count')],'',pr(r[ix('last_visit_date')]),rel]));});
+    return{head:['Browser','User','Profile','URL','Title','Visits','Typed','Last visit (UTC)','Source file'],rows,msgs,n:B.chromeHist.length+B.ffPlaces.length};}
+  if(kind==='downloads'){
+    await loop(B.chromeHist,async rel=>{const bi=browserOf(origOf(rel));const {db,tabs}=await openSQ(FILES.get(rel));const t=tabs.find(x=>x.name==='downloads');if(!t)return;const {cols,rows:rs}=rowsOf(db,t,200000);const ix=n=>cols.indexOf(n);
+      const ch=tabs.find(x=>x.name==='downloads_url_chains');const chain={};if(ch){const c=rowsOf(db,ch,200000);c.rows.forEach(r=>{const id=r[c.cols.indexOf('id')];const u=r[c.cols.indexOf('url')];if(!(id in chain)||r[c.cols.indexOf('chain_index')]===0)chain[id]=u;});}
+      rs.forEach(r=>rows.push([bi.b,bi.user,bi.prof,r[ix('target_path')]||r[ix('current_path')],chain[r[ix('id')]]||r[ix('tab_url')]||'',wk(r[ix('start_time')]),wk(r[ix('end_time')]),r[ix('received_bytes')],r[ix('total_bytes')],STATE[r[ix('state')]]||r[ix('state')],r[ix('mime_type')]||'',rel]));});
+    await loop(B.ffPlaces,async rel=>{const bi=browserOf(origOf(rel));const {db,tabs}=await openSQ(FILES.get(rel));const a=tabs.find(x=>x.name==='moz_annos'),n=tabs.find(x=>x.name==='moz_anno_attributes'),p=tabs.find(x=>x.name==='moz_places');if(!a||!n||!p)return;
+      const at={};const nr=rowsOf(db,n,1000);nr.rows.forEach(r=>at[r[0]]=r[1]);const pl={};const pr2=rowsOf(db,p,500000);pr2.rows.forEach(r=>pl[r[0]]=r[pr2.cols.indexOf('url')]);const ar=rowsOf(db,a,500000);const iy=ar.cols.indexOf('place_id'),ia=ar.cols.indexOf('anno_attribute_id'),ic=ar.cols.indexOf('content'),id=ar.cols.indexOf('dateAdded');
+      ar.rows.filter(r=>at[r[ia]]==='downloads/destinationFileURI').forEach(r=>rows.push([bi.b,bi.user,bi.prof,r[ic],pl[r[iy]]||'',pr(r[id]),'','','','','',rel]));});
+    return{head:['Browser','User','Profile','Saved to','Source URL','Started (UTC)','Ended (UTC)','Received','Total','State','Type','Source file'],rows,msgs,n:B.chromeHist.length+B.ffPlaces.length};}
+  if(kind==='logins'){
+    const hex=u=>[...u].map(x=>x.toString(16).padStart(2,'0')).join('');
+    const keys=await loadBKeys();
+    await loop(B.chromeLogin,async rel=>{const bi=browserOf(origOf(rel));const o=origOf(rel).replace(/\//g,'\\');const lsPath=o.replace(/\\[^\\]+\\[^\\]+$/,'\\Local State').toLowerCase();
+      const ke=keys.find(k=>(k.local_state||'').toLowerCase()===lsPath);const ctx={os:OS,winKey:ke&&ke.status==='OK'&&ke.key_hex?hex2u(ke.key_hex):null,why:ke?('key export: '+ke.status+(ke.note?' ('+ke.note+')':'')):(OS==='windows'?'no key was exported for this profile':'')};
+      const {db,tabs}=await openSQ(FILES.get(rel));const t=tabs.find(x=>x.name==='logins');if(!t)return;const {cols,rows:rs}=rowsOf(db,t,100000);const ix=n=>cols.indexOf(n);
+      for(const r of rs){const pw=r[ix('password_value')];const u8=pw instanceof Uint8Array?pw:(typeof pw==='string'?te.encode(pw):new Uint8Array(0));
+        let clear='',st='';if(typeof pw==='string'&&pw){clear=pw;st='stored as plain text';}else{const d=await decChromium(u8,ctx);clear=d.ok?d.t:'';st=d.ok?'decrypted · '+d.via:'NOT decrypted · '+d.why;}
+        rows.push([bi.b,bi.user,bi.prof,r[ix('origin_url')],r[ix('username_value')],clear,st,hex(u8),wk(r[ix('date_created')]),wk(r[ix('date_last_used')]),r[ix('times_used')],rel]);}});
+    await loop(B.ffLogins,async rel=>{const bi=browserOf(origOf(rel));const j=JSON.parse(await readText(FILES.get(rel)));const kr=rel.replace(/logins\.json$/,'key4.db');let fk=null,why='';
+      if(FILES.has(kr)){try{fk=await ffMasterKeys(FILES.get(kr));}catch(e){why=e.message;}}else why='key4.db was not collected';
+      for(const l of (j.logins||[])){let u='',pw='',st='';if(fk){try{u=await ffDecryptField(l.encryptedUsername,fk);pw=await ffDecryptField(l.encryptedPassword,fk);st='decrypted · Firefox NSS key4.db (empty primary password)';}catch(e){st='NOT decrypted · '+e.message;}}else st='NOT decrypted · '+why;
+        rows.push([bi.b,bi.user,bi.prof,l.hostname||l.formSubmitURL||'',u||('(encrypted) '+(l.encryptedUsername||'')),pw,st,l.encryptedPassword||'',pr(l.timeCreated*1000),pr(l.timeLastUsed*1000),l.timesUsed,rel]);}});
+    return{head:['Browser','User','Profile','Site','User name','Password (clear text)','Decryption','Password as stored (hex / base64)','Created (UTC)','Last used (UTC)','Times used','Source file'],rows,msgs,n:B.chromeLogin.length+B.ffLogins.length};}
+}
+
+/* ---------------- crypto helpers (WebCrypto + own 3DES) ---------------- */
+const te=new TextEncoder();
+const cat=(...a)=>{let n=0;a.forEach(x=>n+=x.length);const o=new Uint8Array(n);let p=0;a.forEach(x=>{o.set(x,p);p+=x.length;});return o;};
+const hex2u=h=>new Uint8Array((h.match(/../g)||[]).map(x=>parseInt(x,16)));
+const u2hex=u=>[...u].map(x=>x.toString(16).padStart(2,'0')).join('');
+const b642u=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function sha1(u){return new Uint8Array(await crypto.subtle.digest('SHA-1',u));}
+async function hmac1(k,d){const kk=await crypto.subtle.importKey('raw',k,{name:'HMAC',hash:'SHA-1'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',kk,d));}
+async function pbkdf2(pw,salt,iter,len,hash){const k=await crypto.subtle.importKey('raw',pw,'PBKDF2',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:iter,hash},k,len*8));}
+async function aesCbc(key,iv,ct){const k=await crypto.subtle.importKey('raw',key,'AES-CBC',false,['decrypt']);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-CBC',iv},k,ct));}
+async function aesGcm(key,iv,ct){const k=await crypto.subtle.importKey('raw',key,'AES-GCM',false,['decrypt']);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},k,ct));}
+const DES=(()=>{
+ const PC1=[57,49,41,33,25,17,9,1,58,50,42,34,26,18,10,2,59,51,43,35,27,19,11,3,60,52,44,36,63,55,47,39,31,23,15,7,62,54,46,38,30,22,14,6,61,53,45,37,29,21,13,5,28,20,12,4];
+ const PC2=[14,17,11,24,1,5,3,28,15,6,21,10,23,19,12,4,26,8,16,7,27,20,13,2,41,52,31,37,47,55,30,40,51,45,33,48,44,49,39,56,34,53,46,42,50,36,29,32];
+ const SH=[1,1,2,2,2,2,2,2,1,2,2,2,2,2,2,1];
+ const IP=[58,50,42,34,26,18,10,2,60,52,44,36,28,20,12,4,62,54,46,38,30,22,14,6,64,56,48,40,32,24,16,8,57,49,41,33,25,17,9,1,59,51,43,35,27,19,11,3,61,53,45,37,29,21,13,5,63,55,47,39,31,23,15,7];
+ const FP=[40,8,48,16,56,24,64,32,39,7,47,15,55,23,63,31,38,6,46,14,54,22,62,30,37,5,45,13,53,21,61,29,36,4,44,12,52,20,60,28,35,3,43,11,51,19,59,27,34,2,42,10,50,18,58,26,33,1,41,9,49,17,57,25];
+ const E=[32,1,2,3,4,5,4,5,6,7,8,9,8,9,10,11,12,13,12,13,14,15,16,17,16,17,18,19,20,21,20,21,22,23,24,25,24,25,26,27,28,29,28,29,30,31,32,1];
+ const P=[16,7,20,21,29,12,28,17,1,15,23,26,5,18,31,10,2,8,24,14,32,27,3,9,19,13,30,6,22,11,4,25];
+ const S=[
+ [14,4,13,1,2,15,11,8,3,10,6,12,5,9,0,7,0,15,7,4,14,2,13,1,10,6,12,11,9,5,3,8,4,1,14,8,13,6,2,11,15,12,9,7,3,10,5,0,15,12,8,2,4,9,1,7,5,11,3,14,10,0,6,13],
+ [15,1,8,14,6,11,3,4,9,7,2,13,12,0,5,10,3,13,4,7,15,2,8,14,12,0,1,10,6,9,11,5,0,14,7,11,10,4,13,1,5,8,12,6,9,3,2,15,13,8,10,1,3,15,4,2,11,6,7,12,0,5,14,9],
+ [10,0,9,14,6,3,15,5,1,13,12,7,11,4,2,8,13,7,0,9,3,4,6,10,2,8,5,14,12,11,15,1,13,6,4,9,8,15,3,0,11,1,2,12,5,10,14,7,1,10,13,0,6,9,8,7,4,15,14,3,11,5,2,12],
+ [7,13,14,3,0,6,9,10,1,2,8,5,11,12,4,15,13,8,11,5,6,15,0,3,4,7,2,12,1,10,14,9,10,6,9,0,12,11,7,13,15,1,3,14,5,2,8,4,3,15,0,6,10,1,13,8,9,4,5,11,12,7,2,14],
+ [2,12,4,1,7,10,11,6,8,5,3,15,13,0,14,9,14,11,2,12,4,7,13,1,5,0,15,10,3,9,8,6,4,2,1,11,10,13,7,8,15,9,12,5,6,3,0,14,11,8,12,7,1,14,2,13,6,15,0,9,10,4,5,3],
+ [12,1,10,15,9,2,6,8,0,13,3,4,14,7,5,11,10,15,4,2,7,12,9,5,6,1,13,14,0,11,3,8,9,14,15,5,2,8,12,3,7,0,4,10,1,13,11,6,4,3,2,12,9,5,15,10,11,14,1,7,6,0,8,13],
+ [4,11,2,14,15,0,8,13,3,12,9,7,5,10,6,1,13,0,11,7,4,9,1,10,14,3,5,12,2,15,8,6,1,4,11,13,12,3,7,14,10,15,6,8,0,5,9,2,6,11,13,8,1,4,10,7,9,5,0,15,14,2,3,12],
+ [13,2,8,4,6,15,11,1,10,9,3,14,5,0,12,7,1,15,13,8,10,3,7,4,12,5,6,11,0,14,9,2,7,11,4,1,9,12,14,2,0,6,10,13,15,3,5,8,2,1,14,7,4,10,8,13,15,12,9,0,3,5,6,11]];
+ const bits=u=>{const r=[];for(const b of u)for(let i=7;i>=0;i--)r.push((b>>i)&1);return r;};
+ const bytes=a=>{const r=new Uint8Array(a.length/8);for(let i=0;i<a.length;i++)r[i>>3]|=a[i]<<(7-(i&7));return r;};
+ const perm=(a,t)=>t.map(i=>a[i-1]);
+ function sched(key8){const k=perm(bits(key8),PC1);let c=k.slice(0,28),d=k.slice(28);const ks=[];for(let r=0;r<16;r++){for(let s=0;s<SH[r];s++){c.push(c.shift());d.push(d.shift());}ks.push(perm(c.concat(d),PC2));}return ks;}
+ function block(inp,ks,enc){let b=perm(bits(inp),IP);let l=b.slice(0,32),r=b.slice(32);for(let i=0;i<16;i++){const k=ks[enc?i:15-i];const e=perm(r,E).map((x,j)=>x^k[j]);const o=[];for(let s=0;s<8;s++){const v=e.slice(s*6,s*6+6);const row=(v[0]<<1)|v[5],col=(v[1]<<3)|(v[2]<<2)|(v[3]<<1)|v[4];const x=S[s][row*16+col];o.push((x>>3)&1,(x>>2)&1,(x>>1)&1,x&1);}const f=perm(o,P);const nr=l.map((x,j)=>x^f[j]);l=r;r=nr;}return bytes(perm(r.concat(l),FP));}
+ function tdesCbcDecrypt(key24,iv,ct){const k1=sched(key24.subarray(0,8)),k2=sched(key24.subarray(8,16)),k3=sched(key24.subarray(16,24));const out=new Uint8Array(ct.length);let prev=iv;for(let o=0;o<ct.length;o+=8){const c=ct.subarray(o,o+8);let x=block(c,k3,false);x=block(x,k2,true);x=block(x,k1,false);for(let i=0;i<8;i++)out[o+i]=x[i]^prev[i];prev=c;}const pad=out[out.length-1];if(pad<1||pad>8)throw new Error('bad padding');return out.subarray(0,out.length-pad);}
+ return{tdesCbcDecrypt};})();
+/* DER */
+function der(b,o){const tag=b[o];let l=b[o+1],p=o+2;if(l&0x80){const n=l&0x7f;l=0;for(let i=0;i<n;i++)l=l*256+b[p++];}return{tag,start:p,end:p+l,b,next:p+l};}
+function dkids(n){const out=[];let o=n.start;while(o<n.end){const c=der(n.b,o);out.push(c);o=c.next;}return out;}
+const dval=n=>n.b.subarray(n.start,n.end);
+function doid(n){const v=dval(n);const a=[Math.floor(v[0]/40),v[0]%40];let x=0;for(let i=1;i<v.length;i++){x=x*128+(v[i]&0x7f);if(!(v[i]&0x80)){a.push(x);x=0;}}return a.join('.');}
+const dint=n=>{let v=0;for(const x of dval(n))v=v*256+x;return v;};
+/* Firefox NSS (key4.db) */
+async function nssPbe(der0,gsalt){ // returns decrypted bytes for an encrypted-data DER (empty master password)
+  const root=der(der0,0),k=dkids(root),alg=dkids(k[0]),o=doid(alg[0]),data=dval(k[1]);
+  if(o==='1.2.840.113549.1.12.5.1.3'){const pr=dkids(alg[1]),es=dval(pr[0]);const hp=await sha1(cat(gsalt));const pes=new Uint8Array(20);pes.set(es.subarray(0,20));const chp=await sha1(cat(hp,es));
+    const k1=await hmac1(chp,cat(pes,es)),tk=await hmac1(chp,pes),k2=await hmac1(chp,cat(tk,es));const kk=cat(k1,k2);return DES.tdesCbcDecrypt(kk.subarray(0,24),kk.subarray(kk.length-8),data);}
+  if(o==='1.2.840.113549.1.5.13'){const pr=dkids(alg[1]),kdf=dkids(pr[0]),kp=dkids(kdf[1]);const salt=dval(kp[0]),iter=dint(kp[1]);const enc=dkids(pr[1]);let iv=dval(enc[1]);if(iv.length===14)iv=cat(new Uint8Array([4,14]),iv);
+    const dk=await pbkdf2(await sha1(cat(gsalt)),salt,iter,32,'SHA-256');return aesCbc(dk,iv,data);}
+  throw new Error('unsupported NSS algorithm '+o);
+}
+async function ffMasterKeys(file){
+  const {db,tabs}=await openSQ(file);const get=n=>{const t=tabs.find(x=>x.name===n);return t?rowsOf(db,t,100000):null;};
+  const md=get('metaData'),pv=get('nssPrivate');if(!md||!pv)throw new Error('key4.db has no metaData/nssPrivate');
+  const ix=n=>md.cols.indexOf(n);const row=md.rows.find(r=>r[ix('id')]==='password');if(!row)throw new Error('no password entry in key4.db');
+  const gsalt=row[ix('item1')],chk=await nssPbe(row[ix('item2')],gsalt);const ok=new TextDecoder().decode(chk).startsWith('password-check');
+  if(!ok)throw new Error('the profile uses a primary (master) password; it is not empty, so the keys cannot be opened');
+  const keys={};const i11=pv.cols.indexOf('a11'),i102=pv.cols.indexOf('a102');
+  for(const r of pv.rows){if(!(r[i11] instanceof Uint8Array))continue;try{const k=await nssPbe(r[i11],gsalt);keys[u2hex(r[i102])]=k;}catch(e){}}
+  return keys;
+}
+async function ffDecryptField(b64,keys){
+  if(!b64)return'';const b=b642u(b64),root=der(b,0),k=dkids(root),kid=u2hex(dval(k[0])),alg=dkids(k[1]),o=doid(alg[0]),iv=dval(alg[1]),ct=dval(k[2]);const key=keys[kid];if(!key)throw new Error('key id not found');
+  let pt;if(o==='1.2.840.113549.3.7')pt=DES.tdesCbcDecrypt(key.subarray(0,24),iv,ct);else if(o==='2.16.840.1.101.3.4.1.42')pt=await aesCbc(key.subarray(0,32),iv,ct);else throw new Error('unsupported cipher '+o);
+  return new TextDecoder().decode(pt);
+}
+/* Chromium */
+async function decChromium(pw,ctx){
+  if(!pw||!pw.length)return{ok:false,why:'no password stored'};
+  const tag=String.fromCharCode(pw[0],pw[1],pw[2]);
+  if(tag==='v10'||tag==='v11'){
+    if(ctx.winKey){try{return{ok:true,t:dec(await aesGcm(ctx.winKey,pw.slice(3,15),pw.slice(15))),via:'AES-256-GCM, key exported by the collector'};}catch(e){return{ok:false,why:'AES-GCM failed with the exported key (wrong key or damaged data)'};}}
+    if(ctx.os==='linux'){try{const key=await pbkdf2(te.encode('peanuts'),te.encode('saltysalt'),1,16,'SHA-1');const r=await aesCbc(key,new Uint8Array(16).fill(32),pw.slice(3));return{ok:true,t:dec(r),via:'Linux default key "peanuts" ('+tag+')'};}catch(e){return{ok:false,why:tag==='v11'?'v11: the key is in the desktop keyring (GNOME / KWallet) and is not available offline':'the default Linux key did not work'};}}
+    return{ok:false,why:ctx.why||'no key: the Windows collector could not export this profile\'s key (it must run as the profile owner)'};
+  }
+  if(tag==='v20')return{ok:false,why:'v20 (Chrome app-bound encryption) cannot be decrypted by this tool'};
+  if(pw[0]===1&&pw[1]===0&&pw[2]===0&&pw[3]===0)return{ok:false,why:'old DPAPI format: needs the owner\'s Windows login'};
+  return{ok:false,why:'unknown password format'};
+}
+let BKEYS=null;
+async function loadBKeys(){if(BKEYS)return BKEYS;BKEYS=[];const f=FILES.get('parsed/browser-keys.json');if(f){try{BKEYS=JSON.parse(await readText(f)).keys||[];}catch(e){}}return BKEYS;}
+const DISCLAIMER='<b>Disclaimer:</b> automatic decryption is best-effort and may be inaccurate, incomplete or wrong. Always confirm against the original system before relying on it. Values are shown exactly as recovered; nothing is masked.';
+
+
+const HUNT_RULES=[
+ ['Password / secret assignment',/\b(pass(?:word|wd|phrase)?|pwd|secret|api[_-]?key|apikey|auth[_-]?token|access[_-]?(?:key|token)|private[_-]?key|credential|psk|snmp[_-]?community)\b["']?\s*[:=]\s*["']?([^\s"',;<>]{3,})/i],
+ ['Private key block',/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/],
+ ['Credentials in URL',/\b[a-z][a-z0-9+.-]*:\/\/[^\s:@\/'"]+:[^\s@\/'"]+@/i],
+ ['HTTP Authorization header',/Authorization:\s*(?:Basic|Bearer)\s+\S+/i],
+ ['Password hash (shadow style)',/^[^:\s]+:\$(?:1|5|6|y|2[aby]?)\$[^:]+:/],
+ ['AWS access key id',/\bAKIA[0-9A-Z]{16}\b/],
+ ['GitHub / Slack token',/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/],
+ ['Wi-Fi key in profile',/<keyMaterial>[^<]+<\/keyMaterial>|^\s*psk\s*=.+/i],
+ ['net use / cmdkey with password',/\b(?:net\s+use\s+.*\/user:\S+\s+\S+|cmdkey\s+.*\/pass:\S+)/i]];
+const HUNT_SKIP=/^(99_custody\/|items\.csv$|hashes\.csv$|catalog\.tsv$|c0f-run\.log$|failures\.csv$|tools-used\.csv$|os-profile\.tsv$|raw\/(files\.log\.csv|list-all\.txt|lists\/)|.*\/(manifest|items|failures|not-collected|tools-used)\.(csv|tsv)$)/;
+async function huntRun(){
+  const hits=[];let done=0,bytes=0;const list=[...FILES.keys()].filter(r=>!HUNT_SKIP.test(r)&&FILES.get(r).size>0&&FILES.get(r).size<=4*1048576);
+  for(const rel of list){const f=FILES.get(rel);
+    if(bytes>400*1048576||hits.length>=20000)break;
+    done++;if(done%25===0){$('#note').innerHTML='<div class="note w">Scanning… '+done+' / '+list.length+' files · '+hits.length+' hit(s)</div>';await sleep(0);}
+    const head=new Uint8Array(await f.slice(0,4096).arrayBuffer());if(!isText(head))continue;bytes+=f.size;
+    const t=await readText(f);const lines=t.split('\n');
+    for(let i=0;i<lines.length;i++){const ln=lines[i];if(ln.length<6||ln.length>3000)continue;for(const [nm,re] of HUNT_RULES){if(re.test(ln)){hits.push([nm,origOf(rel),i+1,ln.trim().slice(0,500),rel]);break;}}}}
+  return{hits,files:done,total:list.length,stopped:done<list.length};
+}
+
+const FRIENDLY={'parsed/events-highlights.csv':'Event log highlights','parsed/userassist.csv':'UserAssist (programs run)','parsed/bam.csv':'BAM (last execution)','parsed/shimcache.csv':'ShimCache (AppCompatCache)','parsed/amcache.csv':'Amcache (executables seen)','parsed/prefetch.csv':'Prefetch (program runs)','parsed/registry-offline.csv':'Registry (key subtrees)','live/installed-programs.csv':'Installed programs','live/accounts.csv':'User accounts','live/group-members.csv':'Group members','live/services.csv':'Services','live/processes.csv':'Processes at collection time','live/tcp.csv':'TCP connections','live/udp.csv':'UDP endpoints','live/arp.csv':'ARP cache','live/dns-cache.csv':'DNS cache','live/routes.csv':'Routes','live/adapters.csv':'Network adapters','live/shares.csv':'Shares','live/sessions.csv':'Logon sessions','live/drives.csv':'Drives','live/modules.csv':'Loaded modules','live/environment.csv':'Environment','live/system.csv':'System facts'};
+async function buildArtifacts(){
+  const A=[];const B=findBrowserFiles();const nb=B.chromeHist.length+B.ffPlaces.length,nl=B.chromeLogin.length+B.ffLogins.length;
+  A.push({name:'Credential hunt (pattern search)',kind:'hunt',badge:'scan'});
+  A.push({name:'Missing files',kind:'missing',badge:MISSING.length?String(MISSING.length):'0'});
+  A.push({name:'Web history',kind:'web',web:'history',badge:nb?nb+' db':'none'});A.push({name:'Downloads',kind:'web',web:'downloads',badge:nb?nb+' db':'none'});A.push({name:'Saved logins (browser)',kind:'web',web:'logins',badge:nl?nl+' db':'none'});
+  { const mr=[...FILES.keys()].find(k=>/^raw\/mft\/[A-Za-z]_mft\.csv$/.test(k)); if(mr)A.push({name:'MFT listing (collected artifact)',kind:'mftcsv',rel:mr}); }
+  if(OS==='windows')for(const k of Object.keys(FRIENDLY))if(FILES.has(k))A.push({name:FRIENDLY[k],kind:'csv',rel:k});
+  if(OS==='windows')[...FILES.keys()].filter(k=>/^parsed\/evtx\/.+\.csv$/.test(k)).sort().forEach(k=>A.push({name:'Event log · '+k.split('/').pop().replace(/\.evtx\.csv$|\.csv$/,'').replace(/%4/g,'/'),kind:'csv',rel:k,sub:1}));
+  if(OS==='linux'){['99_custody/items.tsv','99_custody/failures.csv','99_custody/not-collected.csv','99_custody/tools-used.csv'].forEach(k=>{if(FILES.has(k))A.push({name:{'items.tsv':'Items run','failures.csv':'Failures','not-collected.csv':'Not collected','tools-used.csv':'Tools used'}[k.split('/').pop()],kind:'csv',rel:k});});}
+  return A;
+}
+function showArtHome(){CUR={art:-1};$('#title').textContent='Artifacts';$('#tbtn').innerHTML='';$('#note').innerHTML='';$('#view').innerHTML='<div class="empty">Choose an artifact on the left.<br>Everything here is parsed in your browser from the raw files the toolkit collected.</div>';$('#info').innerHTML='';}
+async function openArtifact(i){
+  const a=TREES.art[i];CUR={art:i};renderTree();$('#title').textContent=a.name;$('#tbtn').innerHTML='';$('#note').innerHTML='';$('#view').innerHTML='<div class="empty">Reading…</div>';$('#info').innerHTML='';await sleep(20);
+  if(a.kind==='web'){const r=await collectWeb(a.web);$('#note').innerHTML='<div class="note'+(r.msgs.length?' w':'')+'">'+(r.n?r.n+' database(s) read.':'No browser database was found in this collection.')+' '+(a.web==='logins'?'<br>'+DISCLAIMER:'')+(r.msgs.length?'<br>'+esc(r.msgs.join(' | ')):'')+'</div>';
+    if(!r.rows.length){$('#view').innerHTML='<div class="empty">No entries.</div>';return;}table($('#view'),r.head,r.rows.map(x=>x.map(cell)),{onrow:row=>{const rel=row[row.length-1];const f=FILES.get(rel);if(f){$('#info').innerHTML='<span class="k">Source file</span><span class="v">'+esc(origOf(rel))+'</span><span class="k">In collection</span><span class="v">'+esc(rel)+'</span>';}}});return;}
+  if(a.kind==='hunt'){const r=await huntRun();$('#note').innerHTML='<div class="note w">'+r.hits.length.toLocaleString()+' possible credential(s) in '+r.files+' of '+r.total+' text files'+(r.stopped?' (stopped at the scan limit)':'')+'.<br><b>Disclaimer:</b> this is a simple pattern search. It produces false positives, and it misses anything encrypted, encoded, split over several lines or inside binary files, so it is neither accurate nor complete. Lines are shown exactly as found; nothing is masked.</div>';if(!r.hits.length){$("#view").innerHTML='<div class="empty">No pattern matched.</div>';return;}table($('#view'),['Rule','File','Line','Text found','In collection'],r.hits);return;}
+  if(a.kind==='missing'){const rows=MISSING.map(r=>{const m=META.get(r);return[m.o||r,r,m.size,m.mt||'',m.sha||'',m.md5||'',m.it||''];});$('#note').innerHTML='<div class="note'+(rows.length?' w':'')+'">'+(rows.length?rows.length+' file(s) recorded by the toolkit are not in this folder (removed, deleted, renamed or not extracted).':'No file is missing: every file recorded by the toolkit is present.')+'</div>';if(rows.length)table($('#view'),['Original path','In collection','Recorded size','Recorded modified','SHA-256','MD5','Item'],rows);else $('#view').innerHTML='<div class="empty ok">✔ All recorded files are present.</div>';return;}
+  if(a.kind==='mftcsv'){const f=FILES.get(a.rel);const rows=parseCSV(await readText(f,64*1048576),',');$('#note').innerHTML='<div class="note">This is the MFT listing file the toolkit collected ('+human(f.size)+'); it is shown as the collected artifact, not as a disk browser.</div>';table($('#view'),rows[0]||[],rows.slice(1));return;}
+  if(a.kind==='mft'){const n=MFT.h;table($('#view'),['record','in_use','dir','path','size','si_created','si_modified','si_accessed','fn_created','attributes'],MFT.rows.map(r=>[r[MFT.ix.record],r[MFT.ix.in_use],r[MFT.ix.is_directory],r[MFT.ix.path],r[MFT.ix.size],r[MFT.ix.si_created],r[MFT.ix.si_modified],r[MFT.ix.si_accessed],r[MFT.ix.fn_created],r[MFT.ix.si_attributes]]));return;}
+  if(a.kind==='csv'){const f=FILES.get(a.rel);const rows=parseCSV(await readText(f,64*1048576),a.rel.endsWith('.tsv')?'\t':',');if(f.size>64*1048576)$('#note').innerHTML='<div class="note w">Only the first 64 MB are shown; open the file in Collection for the rest.</div>';table($('#view'),rows[0]||[],rows.slice(1));const m=META.get(a.rel);$('#info').innerHTML='<span class="k">Source</span><span class="v">'+esc(a.rel)+'</span><span class="k">Size</span><span class="v">'+human(f.size)+'</span>'+(m&&m.sha?'<span class="k">SHA-256</span><span class="v">'+esc(m.sha)+'</span>':'');}
+}
+/* ---------------- splitter ---------------- */
+(function(){const sp=$('#split'),sd=$('#side');let dr=false;sp.onmousedown=()=>{dr=true;document.body.style.userSelect='none';};window.onmouseup=()=>{dr=false;document.body.style.userSelect='';};window.onmousemove=e=>{if(dr)sd.style.width=Math.max(220,e.clientX)+'px';};})();
+</script></body></html>
