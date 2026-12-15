@@ -280,6 +280,7 @@ static void live_drives(void) {
 #include "prefetch.inc"
 #include "live2.inc"
 #include "hive.inc"
+#include "bkeys.inc"
 /* ---------------------------------------------------------------- hashes.csv and tools-used.csv over everything collected */
 static FILE *HASHF; static int NHASH; static char WORKROOT[PM];
 static void hash_tree(const char *dir) {
@@ -406,7 +407,7 @@ int wmain(int argc, wchar_t **wa) {
   /* order of volatility: live state first, then the files on disk */
   live_system(); live_processes(); live_modules(); live_network(); live_network2(); live_services(); live_drives(); live_accounts(); live_registry(); live_programs(); live_env();
   write_catalog(); write_os_profile();
-  cat_collect(); parse_evtx_all(); parse_prefetch_all(); parse_registry_all();
+  cat_collect(); parse_evtx_all(); parse_prefetch_all(); parse_registry_all(); parse_browser_keys();
   { char od[PM], cmd[4 * PM], oc[PM], det[160]; DWORD rc = 1; int r;
     snprintf(od, sizeof od, "%s\\raw\\mft", WORK); dir_make(od); snprintf(oc, sizeof oc, "%s\\raw\\mft.console.txt", WORK); snprintf(cmd, sizeof cmd, "\"%s\" mft %s \"%s\"", HELPER, DRV, od); r = run(cmd, oc, NULL, ITEM_LIMIT_SEC, &rc);
     snprintf(det, sizeof det, "raw$MFT + mft.csv + bodyfile (parsed from the copy); c0f-ntfs exit %lu", (unsigned long)rc); item("RAW-MFT", "$MFT copy, mft.csv, bodyfile", r < 0 ? "FAILED" : r == 1 ? "TIMEOUT" : rc == 0 ? "OK" : rc == 1 ? "PARTIAL" : "FAILED", det);
