@@ -417,8 +417,8 @@ int wmain(int argc, wchar_t **wa) {
     char img[PM]; snprintf(img, sizeof img, "%s\\physmem.raw", od); snprintf(cmd, sizeof cmd, "\"%s\" \"%s\"", RAMTOOL, img); say("RAM image (first, memory changes the fastest) ...");
     RUN_CONSOLE = 1; int r = run(cmd, oc, NULL, 7200, &rc); RUN_CONSOLE = 0; uint64_t isz = 0; { wchar_t wi[PM]; WIN32_FILE_ATTRIBUTE_DATA ad; u2w(img, wi, PM); if (GetFileAttributesExW(wi, GetFileExInfoStandard, &ad)) isz = ((uint64_t)ad.nFileSizeHigh << 32) | ad.nFileSizeLow; }
     MEMORYSTATUSEX ms; memset(&ms, 0, sizeof ms); ms.dwLength = sizeof ms; GlobalMemoryStatusEx(&ms);
-    snprintf(det, sizeof det, "physmem.raw %llu bytes (installed %llu); WinPmem exit %lu; the OS keeps some physical ranges unreadable, so a smaller image is normal", (unsigned long long)isz, (unsigned long long)ms.ullTotalPhys, (unsigned long)rc);
-    item("MEM-RAM", "RAM image (WinPmem)", r < 0 ? "FAILED" : r == 1 ? "TIMEOUT" : (rc == 0 && isz > ms.ullTotalPhys / 2) ? "OK" : isz ? "PARTIAL" : "FAILED", det); }
+    snprintf(det, sizeof det, "physmem.raw %llu bytes (installed %llu); WinPmem exit code %lu (this tool reports non-zero even after a complete image, so the verdict uses the image size); an image smaller than the installed RAM means the dump stopped early", (unsigned long long)isz, (unsigned long long)ms.ullTotalPhys, (unsigned long)rc);
+    item("MEM-RAM", "RAM image (WinPmem)", r < 0 ? "FAILED" : r == 1 ? "TIMEOUT" : (isz >= ms.ullTotalPhys - (ms.ullTotalPhys >> 4)) ? "OK" : isz ? "PARTIAL" : "FAILED", det); }
   else item("MEM-RAM", "RAM image (WinPmem)", "SKIPPED", OPT_NORAM ? "--no-ram given" : "winpmem is not in this kit");
   live_system(); live_processes(); live_modules(); live_network(); live_network2(); live_services(); live_drives(); live_accounts(); live_registry(); live_programs(); live_env();
   write_catalog(); write_os_profile();

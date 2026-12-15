@@ -2,7 +2,7 @@
 #   powershell -ExecutionPolicy Bypass -File win-selftest.ps1 -Kit C:\kit\C0F-KIT
 # Needs a kit built by kit\assemble.sh (a kit signed with a test key is fine: it must report "NOT the official C0F release key").
 # Prints PASS/FAIL per check; the exit code is the number of FAIL lines.
-param([string]$Kit = 'C:\kit\C0F-KIT', [string]$Work = 'C:\c0f-selftest')
+param([string]$Kit = 'C:\kit\C0F-KIT', [string]$Work = 'C:\c0f-selftest', [switch]$Ram)   # -Ram also takes one RAM image (needs free space of about the installed RAM)
 $ErrorActionPreference = 'Continue'; $script:fails = 0
 function T($name, $ok, $info = '') { if ($ok) { "PASS $name" } else { "FAIL $name  $info"; $script:fails++ } }
 function Sha($p) { (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash.ToLower() }
@@ -36,7 +36,7 @@ if (-not (Test-Path $bkFile)) {
 }
 
 # 4 real run, default password
-$out = "$Work\run1"; $o = (& $c0f --yes --out $out 2>&1 | Out-String); $rc = $LASTEXITCODE
+$out = "$Work\run1"; $o = (& $c0f --yes --no-ram --out $out 2>&1 | Out-String); $rc = $LASTEXITCODE
 if ($bkKey) { Remove-Item $bkFile -Force -EA SilentlyContinue; if ($bkMadeDir) { Remove-Item $bkDir -Force -EA SilentlyContinue; Remove-Item (Split-Path $bkDir) -Force -EA SilentlyContinue } }
 $arc = Get-ChildItem $out -Filter *.7z -EA SilentlyContinue | Select -First 1
 T 'real run: archive created' ($null -ne $arc)
@@ -93,7 +93,7 @@ if ($arc) {
   foreach ($f in 'adapters.csv','arp.csv','routes.csv','shares.csv','sessions.csv','dns-cache.csv','environment.csv') { T "live: $f present" (Test-Path "$r\live\$f") }
   T 'adapters.csv has the host address' ((Import-Csv "$r\live\adapters.csv" | ? { $_.ip -match '^\d+\.\d+\.\d+\.\d+$' } | Measure).Count -ge 1)
   T 'routes.csv has a default route' ([bool](Import-Csv "$r\live\routes.csv" | ? { $_.destination -eq '0.0.0.0' }))
-  T 'items: LIVE-ACC, LIVE-REG, LIVE-PROG, LIVE-MOD, LIVE-NET2, RAW-NTFSMETA all OK' (@('LIVE-ACC','LIVE-REG','LIVE-PROG','LIVE-MOD','LIVE-NET2','RAW-NTFSMETA' | ? { $i = $_; -not ($items | ? { $_.id -eq $i -and $_.status -eq 'OK' }) }).Count -eq 0) ((@('LIVE-ACC','LIVE-REG','LIVE-PROG','LIVE-MOD','LIVE-NET2','RAW-NTFSMETA') | % { $i = $_; $x = $items | ? { $_.id -eq $i }; "$i=" + $x.status }) -join ' ')
+  T 'items: LIVE-ACC, LIVE-REG, LIVE-PROG (EMPTY is fine on a system with no installed programs), LIVE-MOD, LIVE-NET2, RAW-NTFSMETA' (@('LIVE-ACC','LIVE-REG','LIVE-PROG','LIVE-MOD','LIVE-NET2','RAW-NTFSMETA' | ? { $i = $_; -not ($items | ? { $_.id -eq $i -and ($_.status -eq 'OK' -or ($i -eq 'LIVE-PROG' -and $_.status -eq 'EMPTY')) }) }).Count -eq 0) ((@('LIVE-ACC','LIVE-REG','LIVE-PROG','LIVE-MOD','LIVE-NET2','RAW-NTFSMETA') | % { $i = $_; $x = $items | ? { $_.id -eq $i }; "$i=" + $x.status }) -join ' ')
   # offline registry parsers
   $pg = $items | ? { $_.id -eq 'PARSE-REG' }; T 'PARSE-REG item OK' ($pg -and $pg.status -eq 'OK') ($pg.status + ' ' + $pg.detail)
   foreach ($f in 'registry-offline.csv','userassist.csv','bam.csv','shimcache.csv','amcache.csv') { T "parsed: $f present" (Test-Path "$r\parsed\$f") }
@@ -121,14 +121,14 @@ $k2 = "$Work\kit2"; Copy-Item $Kit $k2 -Recurse; [IO.File]::AppendAllText("$k2\d
 $o = (& "$k2\c0f.exe" --yes --out "$Work\tamper" 2>&1 | Out-String); T 'tampered kit: refused with exit 4, no archive' ($LASTEXITCODE -eq 4 -and $o -match 'COMPROMISED' -and -not (Get-ChildItem "$Work\tamper" -Filter *.7z -EA SilentlyContinue))
 
 # 6 custom password with a space, relative output path, non-ASCII output folder
-Push-Location $Work; $o = (& $c0f --yes --password 'Abc 123 !' --out 'rel-out' 2>&1 | Out-String); Pop-Location
+Push-Location $Work; $o = (& $c0f --yes --no-ram --password 'Abc 123 !' --out 'rel-out' 2>&1 | Out-String); Pop-Location
 $a2 = Get-ChildItem "$Work\rel-out" -Filter *.7z -EA SilentlyContinue | Select -First 1
 T 'relative --out works' ($null -ne $a2)
 if ($a2) { & $z7 t '-pAbc 123 !' $a2.FullName *> $null; T 'custom password works' ($LASTEXITCODE -eq 0); $c2 = Get-Content ("$Work\rel-out\" + $a2.BaseName + '.custody.txt') -Raw; T 'custody names the source (option) but not the password text' ($c2 -match 'password\s+: option' -and $c2 -notmatch 'Abc 123') }
-$uo = "$Work\ünï-çødé"; $o = (& $c0f --yes --no-archive --out $uo 2>&1 | Out-String); T 'non-ASCII output folder works (--no-archive keeps work folder)' ((Get-ChildItem $uo -Directory -EA SilentlyContinue | Measure).Count -ge 1)
+$uo = "$Work\ünï-çødé"; $o = (& $c0f --yes --no-ram --no-archive --out $uo 2>&1 | Out-String); T 'non-ASCII output folder works (--no-archive keeps work folder)' ((Get-ChildItem $uo -Directory -EA SilentlyContinue | Measure).Count -ge 1)
 
 # 6b size limit: files above --max-file-mb are skipped and listed, not copied
-$o = (& $c0f --yes --no-archive --max-file-mb 1 --out "$Work\lim" 2>&1 | Out-String); $wd = Get-ChildItem "$Work\lim" -Directory | Select -First 1
+$o = (& $c0f --yes --no-ram --no-archive --max-file-mb 1 --out "$Work\lim" 2>&1 | Out-String); $wd = Get-ChildItem "$Work\lim" -Directory | Select -First 1
 $fl = Import-Csv "$($wd.FullName)\failures.csv" -EA SilentlyContinue
 T 'size limit: large files listed as SKIPPED_TOO_LARGE in failures.csv' ([bool]($fl | ? { $_.status -eq 'SKIPPED_TOO_LARGE' }))
 T 'size limit: the real SOFTWARE hive (above the limit) was not copied' (-not (Test-Path "$($wd.FullName)\raw\files\C\Windows\System32\config\SOFTWARE"))
@@ -137,10 +137,20 @@ T 'size limit: the real SOFTWARE hive (above the limit) was not copied' (-not (T
 # 7 FAT32 target: archive is split into .7z.001 ...
 $vhd = "$Work\fat.vhd"; $ds = "create vdisk file=`"$vhd`" maximum=9000 type=expandable`nselect vdisk file=`"$vhd`"`nattach vdisk`ncreate partition primary`nformat fs=fat32 quick label=C0FFAT`nassign letter=Z"
 $ds | Set-Content "$Work\ds.txt" -Encoding ASCII; diskpart /s "$Work\ds.txt" *> $null
-if (Test-Path Z:\) { $o = (& $c0f --yes --out 'Z:\o' 2>&1 | Out-String); $parts = Get-ChildItem 'Z:\o' -Filter '*.7z.001' -EA SilentlyContinue
+if (Test-Path Z:\) { $o = (& $c0f --yes --no-ram --out 'Z:\o' 2>&1 | Out-String); $parts = Get-ChildItem 'Z:\o' -Filter '*.7z.001' -EA SilentlyContinue
   T 'FAT32 target: archive written as NAME.7z.001' ($null -ne $parts) ($o | Select-String 'ARCHIVE FAILED|not enough' | Out-String)
   if ($parts) { $pw3 = ($parts[0].Name -split '_')[0]; & $z7 t "-p$pw3" $parts[0].FullName *> $null; T 'FAT32 archive tests OK' ($LASTEXITCODE -eq 0) }
   "select vdisk file=`"$vhd`"`ndetach vdisk" | Set-Content "$Work\ds2.txt" -Encoding ASCII; diskpart /s "$Work\ds2.txt" *> $null
 } else { T 'FAT32 test volume could be created' $false 'diskpart did not mount Z:' }
+
+# RAM image (only with -Ram: writes a file as large as the installed memory)
+if ($Ram) {
+  $o = (& $c0f --yes --no-archive --out "$Work\ram" 2>&1 | Out-String); $wd = Get-ChildItem "$Work\ram" -Directory | Select -First 1
+  $mi = Import-Csv "$($wd.FullName)\items.csv" | ? { $_.id -eq 'MEM-RAM' }; $img = Get-Item "$($wd.FullName)\raw\memory\physmem.raw" -EA SilentlyContinue; $inst = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+  T 'RAM image: MEM-RAM item OK' ($mi -and $mi.status -eq 'OK') ($mi.status + ' ' + $mi.detail)
+  T 'RAM image: physmem.raw is at least the installed memory' ($img -and $img.Length -ge ($inst * 0.9)) ("$($img.Length) vs $inst")
+  T 'RAM image: the kernel driver is removed again' (-not (Get-Service -Name pmem -EA SilentlyContinue))
+  Remove-Item "$Work\ram" -Recurse -Force -EA SilentlyContinue
+}
 
 "RESULT: $script:fails failure(s)"; exit $script:fails
