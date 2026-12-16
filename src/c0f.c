@@ -236,12 +236,19 @@ static void live_processes(void) {
   } while (Process32NextW(s, &pe));
   CloseHandle(s); fclose(f); char d[64]; snprintf(d, sizeof d, "processes.csv, %d processes", n); item("LIVE-PROC", "process list", n ? "OK" : "EMPTY", d);
 }
-static void live_services(void) {
-  FILE *f = csvopen("services.csv", "name,display_name,type,state,pid,start_type,binary_path,account"); if (!f) { item("LIVE-SVC", "services (all, with start type)", "FAILED", "cannot write"); return; }
-  SC_HANDLE m = OpenSCManagerW(NULL, NULL, SC_MANAGER_ENUMERATE_SERVICE); if (!m) { fclose(f); item("LIVE-SVC", "services (all, with start type)", "FAILED", "OpenSCManager failed"); return; }
+/* The service control manager is asked over RPC with no time limit. On one Windows 11 machine a call never returned right
+   after the RAM driver was unloaded and the whole collection stood still. So the work runs in a helper thread: if it does not
+   answer in 120 s it is retried once (only while nothing has been written yet), otherwise it is reported as TIMEOUT and the
+   rest of the collection continues. SVC_CLAIM makes sure only one side reports the item. */
+static volatile LONG SVC_OPENED, SVC_CLAIM;
+static void svc_report(const char *st, const char *d) { if (InterlockedCompareExchange(&SVC_CLAIM, 1, 0) == 0) item("LIVE-SVC", "services (all, with start type)", st, d); }
+static DWORD WINAPI svc_thread(LPVOID a) {
+  (void)a; SC_HANDLE m = OpenSCManagerW(NULL, NULL, SC_MANAGER_ENUMERATE_SERVICE); if (!m) { svc_report("FAILED", "OpenSCManager failed"); return 0; }
   DWORD need = 0, cnt = 0, resume = 0; EnumServicesStatusExW(m, SC_ENUM_PROCESS_INFO, SERVICE_WIN32 | SERVICE_DRIVER, SERVICE_STATE_ALL, NULL, 0, &need, &cnt, &resume, NULL);
-  BYTE *b = (BYTE *)malloc(need + 65536); int n = 0; resume = 0;
+  BYTE *b = (BYTE *)malloc(need + 65536); int n = 0; resume = 0; FILE *f = NULL;
   if (b && EnumServicesStatusExW(m, SC_ENUM_PROCESS_INFO, SERVICE_WIN32 | SERVICE_DRIVER, SERVICE_STATE_ALL, b, need + 65536, &need, &cnt, &resume, NULL)) {
+    SVC_OPENED = 1; f = csvopen("services.csv", "name,display_name,type,state,pid,start_type,binary_path,account");
+    if (!f) { free(b); CloseServiceHandle(m); svc_report("FAILED", "cannot write"); return 0; }
     ENUM_SERVICE_STATUS_PROCESSW *e = (ENUM_SERVICE_STATUS_PROCESSW *)b; static const char *stn[] = { "", "stopped", "start_pending", "stop_pending", "running", "continue_pending", "pause_pending", "paused" };
     static const char *stt[] = { "boot", "system", "auto", "demand", "disabled" }; char u[PM], u2[PM];
     for (DWORD i = 0; i < cnt; i++, n++) {
@@ -254,7 +261,18 @@ static void live_services(void) {
       fprintf(f, "%s,", start); csvq(f, u); fputc(',', f); csvq(f, u2); fputc('\n', f);
     }
   }
-  free(b); CloseServiceHandle(m); fclose(f); char d[64]; snprintf(d, sizeof d, "services.csv, %d entries", n); item("LIVE-SVC", "services (all, with start type)", n ? "OK" : "FAILED", n ? d : "enumeration failed");
+  free(b); CloseServiceHandle(m); if (f) fclose(f); char d[64]; snprintf(d, sizeof d, "services.csv, %d entries", n); svc_report(n ? "OK" : "FAILED", n ? d : "enumeration failed");
+  return 0;
+}
+static void live_services(void) {
+  for (int attempt = 0; attempt < 2; attempt++) {
+    SVC_OPENED = 0; SVC_CLAIM = 0; HANDLE h = CreateThread(NULL, 0, svc_thread, NULL, 0, NULL);
+    if (!h) { svc_thread(NULL); return; }
+    DWORD w = WaitForSingleObject(h, 120000); CloseHandle(h);
+    if (w == WAIT_OBJECT_0) return;
+    if (SVC_OPENED) break;
+  }
+  svc_report("TIMEOUT", "the service control manager did not answer within 120 s (a Windows call without a time limit); the rest of the collection continued");
 }
 static void ip4(DWORD a, char *o) { snprintf(o, 20, "%u.%u.%u.%u", (unsigned)(a & 255), (unsigned)((a >> 8) & 255), (unsigned)((a >> 16) & 255), (unsigned)(a >> 24)); }
 static void live_network(void) {
