@@ -37,6 +37,14 @@ static uint64_t EST_RAW;
 /* ---------------------------------------------------------------- text helpers */
 static void w2u(const wchar_t *w, char *u, int n) { if (!WideCharToMultiByte(CP_UTF8, 0, w, -1, u, n, NULL, NULL)) u[0] = 0; }
 static void u2w(const char *u, wchar_t *w, int n) { if (!MultiByteToWideChar(CP_UTF8, 0, u, -1, w, n)) w[0] = 0; }
+/* file paths of 240 or more characters get the \\?\ prefix (made absolute first): the 260-character MAX_PATH limit then does not apply.
+   Short paths are converted exactly as before. */
+static void u2wp(const char *u, wchar_t *w, int n) {
+  if (strlen(u) < 240 || !strncmp(u, "\\\\?\\", 4)) { u2w(u, w, n); return; }
+  wchar_t t[PM], f[PM]; u2w(u, t, PM); DWORD k = GetFullPathNameW(t, PM, f, NULL);
+  if (!k || k >= PM) { u2w(u, w, n); return; }
+  if (f[0] == L'\\' && f[1] == L'\\') _snwprintf(w, n, L"\\\\?\\UNC\\%ls", f + 2); else _snwprintf(w, n, L"\\\\?\\%ls", f);
+}
 static void say(const char *fmt, ...) {
   char b[2048]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
   printf("[C0F] %s\n", b); fflush(stdout); if (LOGF) { fprintf(LOGF, "[C0F] %s\n", b); fflush(LOGF); }
@@ -53,24 +61,24 @@ static void human(uint64_t b, char *o, size_t n) {
 
 /* ---------------------------------------------------------------- files, hashing, csv */
 static int file_hash(const char *path, char sha[65], char md5[33], uint64_t *size) {
-  wchar_t w[PM]; u2w(path, w, PM);
+  wchar_t w[PM]; u2wp(path, w, PM);
   HANDLE h = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
   if (h == INVALID_HANDLE_VALUE) return -1;
   dualhash d; dual_init(&d); static unsigned char buf[1 << 20]; DWORD got; uint64_t tot = 0;
   while (ReadFile(h, buf, sizeof buf, &got, NULL) && got) { dual_update(&d, buf, got); tot += got; }
   CloseHandle(h); dual_final(&d, sha, md5); if (size) *size = tot; return 0;
 }
-static FILE *fopen_u(const char *path, const wchar_t *mode) { wchar_t w[PM]; u2w(path, w, PM); return _wfopen(w, mode); }
+static FILE *fopen_u(const char *path, const wchar_t *mode) { wchar_t w[PM]; u2wp(path, w, PM); return _wfopen(w, mode); }
 static void csvq(FILE *f, const char *s) { fputc('"', f); for (; *s; s++) { if (*s == '"') fputc('"', f); fputc(*s, f); } fputc('"', f); }
-static int dir_make(const char *p) { wchar_t w[PM]; u2w(p, w, PM); return CreateDirectoryW(w, NULL) || GetLastError() == ERROR_ALREADY_EXISTS; }
-static int exists(const char *p) { wchar_t w[PM]; u2w(p, w, PM); return GetFileAttributesW(w) != INVALID_FILE_ATTRIBUTES; }
+static int dir_make(const char *p) { wchar_t w[PM]; u2wp(p, w, PM); return CreateDirectoryW(w, NULL) || GetLastError() == ERROR_ALREADY_EXISTS; }
+static int exists(const char *p) { wchar_t w[PM]; u2wp(p, w, PM); return GetFileAttributesW(w) != INVALID_FILE_ATTRIBUTES; }
 static void rmtree(const char *dir) {
-  wchar_t pat[PM], wd[PM]; char sub[PM], nm[PM]; WIN32_FIND_DATAW fd; u2w(dir, wd, PM); _snwprintf(pat, PM, L"%ls\\*", wd);
+  wchar_t pat[PM], wd[PM]; char sub[PM], nm[PM]; WIN32_FIND_DATAW fd; u2wp(dir, wd, PM); _snwprintf(pat, PM, L"%ls\\*", wd);
   HANDLE h = FindFirstFileW(pat, &fd);
   if (h != INVALID_HANDLE_VALUE) {
     do {
       if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
-      w2u(fd.cFileName, nm, sizeof nm); snprintf(sub, sizeof sub, "%s\\%s", dir, nm); wchar_t ws[PM]; u2w(sub, ws, PM);
+      w2u(fd.cFileName, nm, sizeof nm); snprintf(sub, sizeof sub, "%s\\%s", dir, nm); wchar_t ws[PM]; u2wp(sub, ws, PM);
       if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) rmtree(sub); RemoveDirectoryW(ws); }
       else { SetFileAttributesW(ws, FILE_ATTRIBUTE_NORMAL); DeleteFileW(ws); }
     } while (FindNextFileW(h, &fd));
@@ -287,9 +295,9 @@ static void live_drives(void) {
 #include "analysis.inc"
 #include "report.inc"
 /* ---------------------------------------------------------------- hashes.csv and tools-used.csv over everything collected */
-static FILE *HASHF; static int NHASH; static char WORKROOT[PM];
+static FILE *HASHF; static int NHASH; static char WORKROOT[PM]; static char HASHES_SHA[65];
 static void hash_tree(const char *dir) {
-  wchar_t pat[PM], wd[PM]; WIN32_FIND_DATAW fd; char nm[PM], sub[PM], sha[65], md5[33]; u2w(dir, wd, PM); _snwprintf(pat, PM, L"%ls\\*", wd);
+  wchar_t pat[PM], wd[PM]; WIN32_FIND_DATAW fd; char nm[PM], sub[PM], sha[65], md5[33]; u2wp(dir, wd, PM); _snwprintf(pat, PM, L"%ls\\*", wd);
   HANDLE h = FindFirstFileW(pat, &fd); if (h == INVALID_HANDLE_VALUE) return;
   do {
     if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
@@ -318,6 +326,7 @@ static void write_texts(const char *report, const char *custody, const char *arc
     fprintf(x, "Kit             : %s\n", KITSTATE);
     fprintf(x, "Items           : collected %d, empty %d, not found %d, skipped (size limit) %d, failed/timeout %d, partial %d\n", N_OK, N_EMPTY, N_NOTFOUND, N_SKIPITEM, N_FAIL, N_PART);
     fprintf(x, "Files hashed    : %d (hashes.csv: SHA-256 + MD5 + size + last write)\n", NHASH);
+    if (HASHES_SHA[0]) fprintf(x, "                  hashes.csv sha256 : %s\n", HASHES_SHA);
     if (arcsha) { fprintf(x, "Archive         : %s\n  size          : %llu bytes\n  SHA-256       : %s (checked after writing: %s)\n", ARC, (unsigned long long)arcsize, arcsha, arc_ok ? "archive test passed" : "ARCHIVE TEST FAILED");
       fprintf(x, "  password      : %s%s%s\n", PW_SRC, !strcmp(PW_SRC, "short hostname") ? " = " : "", !strcmp(PW_SRC, "short hostname") ? PW : ""); }
     fprintf(x, "Files           : items.csv, failures.csv, tools-used.csv, hashes.csv, raw\\ (copies from the volume), live\\ (API data)\n");
@@ -433,7 +442,7 @@ int wmain(int argc, wchar_t **wa) {
   say("Collection finished. Collected %d, empty %d, not found %d, skipped %d, failed %d, partial %d", N_OK, N_EMPTY, N_NOTFOUND, N_SKIPITEM, N_FAIL, N_PART);
   write_report();
   fclose(ITEMS); fclose(FAILS); ITEMS = FAILS = NULL; fclose(LOGF); LOGF = NULL; tools_used();
-  snprintf(p, sizeof p, "%s\\hashes.csv", WORK); HASHF = fopen_u(p, L"wb"); fprintf(HASHF, "file,size,sha256,md5,last_write_utc\n"); hash_tree(WORK); fclose(HASHF);
+  snprintf(p, sizeof p, "%s\\hashes.csv", WORK); HASHF = fopen_u(p, L"wb"); fprintf(HASHF, "file,size,sha256,md5,last_write_utc\n"); hash_tree(WORK); fclose(HASHF); { char m5[33]; uint64_t z; if (file_hash(p, HASHES_SHA, m5, &z) != 0) HASHES_SHA[0] = 0; }
   char rep[PM], cus[PM]; snprintf(rep, sizeof rep, "%s\\report.txt", WORK); snprintf(cus, sizeof cus, "%s\\custody.txt", WORK); write_texts(rep, cus, NULL, 0, 0);
 
   if (OPT_NOARC) { printf("\nNo archive requested. Working folder (NOT encrypted): %s\n", WORK); return 0; }

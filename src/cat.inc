@@ -3,6 +3,10 @@
  * All raw files are copied by ONE c0f-ntfs "list" call (each call has a start-up cost), then the log
  * is split back per category so every category gets its own result in items.csv. */
 
+/* every live file-system path in this file goes through u2wp: folders deeper than the 260-character MAX_PATH limit are listed too
+   (the raw reader itself has no such limit) */
+#define u2w u2wp
+
 enum { K_FILE, K_BLIND, K_DIR, K_DIRR, K_HIVE, K_UFILE, K_UDIR, K_UDIRR, K_UHIVE, K_UPROF, K_SQL };
 typedef struct { const char *id, *what, *domain; int kind; const char *rel; const wchar_t *pat; const char *names; } cat_t;
 

@@ -169,7 +169,7 @@ static int copy_to_file(ntfs_vol *v, uint64_t rec, const char *stream, const cha
   if (!FlushFileBuffers(h) && !r) { snprintf(err, errlen, "flush error %lu", GetLastError()); r = -1; }
   if (!CloseHandle(h) && !r) { snprintf(err, errlen, "close error %lu", GetLastError()); r = -1; }
   if (r) { res->sha256[0] = res->md5[0] = 0; return -1; }
-  if (hash_file(out, sha2, md52, &sz2)) { snprintf(err, errlen, "cannot reopen output for verify"); res->sha256[0] = res->md5[0] = 0; return -1; }
+  if (hash_file(out, sha2, md52, &sz2)) { DWORD e = GetLastError(); snprintf(err, errlen, "cannot reopen output for verify (error %lu; an antivirus may have locked or quarantined the copy)", (unsigned long)e); res->sha256[0] = res->md5[0] = 0; return -1; }
   if (strcmp(res->sha256, sha2) || sz2 != res->written) {
     snprintf(err, errlen, "VERIFY_FAIL output differs from source (read-back sha256 %s)", sha2);
     res->sha256[0] = res->md5[0] = 0; return -1;
@@ -231,8 +231,17 @@ typedef struct { const char *drv, *outdir; FILE *lg; int fails, oks, notfound; m
 
 /* out-dir\<drive letter><path>[__stream]; characters Windows does not allow in names become '_'.
  * A component that Windows path normalisation would change ("." / ".." / only dots and spaces / ending in a dot
- * or space) gets a trailing '_', so an output can never land outside out-dir or merge with another name.
+ * or space, or that is a DOS device name such as CON/NUL/AUX/COM1) gets a trailing '_', so an output can never land outside out-dir or merge with another name.
  * returns -1 when the name does not fit (never truncated silently) */
+/* DOS device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9, with or without an extension) cannot be created as files by name */
+static int reserved_dev(const char *s, size_t len) {
+  size_t b = 0; static const char *nm[] = { "con", "prn", "aux", "nul" }; int i;
+  while (b < len && s[b] != '.') b++;
+  while (b && s[b - 1] == ' ') b--;
+  if (b == 3) { for (i = 0; i < 4; i++) if (!_strnicmp(s, nm[i], 3)) return 1; }
+  if (b == 4 && (!_strnicmp(s, "com", 3) || !_strnicmp(s, "lpt", 3)) && s[3] >= '1' && s[3] <= '9') return 1;
+  return 0;
+}
 static int out_name(const char *outdir, const char *drv, const char *path, const char *stream, char *out, size_t n) {
   size_t o, cs; const char *p; int k;
   k = snprintf(out, n, "%s\\%c", outdir, drv[0]);
@@ -244,6 +253,11 @@ static int out_name(const char *outdir, const char *drv, const char *path, const
     if (ch == '/') ch = '\\';
     if (ch == '\\' || !ch) {            /* end of a component out[cs+1 .. o) */
       if (o > cs + 1 && (out[o - 1] == '.' || out[o - 1] == ' ')) out[o++] = '_';
+      else if (o > cs + 1 && reserved_dev(out + cs + 1, o - cs - 1)) {   /* the device name is the part before the FIRST dot: CON.txt -> CON_.txt, nul -> nul_ */
+        size_t b = 0, len = o - cs - 1; while (b < len && out[cs + 1 + b] != '.') b++;
+        while (b && out[cs + b] == ' ') b--;
+        memmove(out + cs + 1 + b + 1, out + cs + 1 + b, len - b); out[cs + 1 + b] = '_'; o++;
+      }
       if (!ch) break;
       cs = o;
     } else if (ch < 0x20 || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|') ch = '_';

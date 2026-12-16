@@ -106,6 +106,10 @@ if ($arc) {
   if ($bkKey) { $bj = Get-Content "$r\parsed\browser-keys.json" -Raw | ConvertFrom-Json; $hit = $bj.keys | ? { $_.status -eq 'OK' -and $_.key_hex -eq $bkKey }; T 'browser key exported with DPAPI equals the key created for this test' ([bool]$hit) ($bk.detail) }
   $rep = Get-ChildItem $r -File -Filter 'C0F Windows *.html' | Select -First 1; T 'HTML report present: C0F Windows <HOST>-yyyymmdd hh-mm-ss.html' ($rep -and $rep.Name -match '^C0F Windows [A-Za-z0-9._-]+-\d{8} \d{2}-\d{2}-\d{2}\.html$') ($rep.Name)
   if ($rep) { $rt = Get-Content $rep.FullName -Raw; T 'HTML report carries os=windows and this host, no unfilled placeholder' ($rt -match '"os":"windows"' -and $rt -match [regex]::Escape('"host":"' + $hostShort + '"') -and $rt -notmatch '"host":""') }
+  if ($rep) { T 'HTML report has the integrity check (warns about changed files, still shows them)' ($rt -match 'startVerify' -and $rt -match 'CHANGED' -and $rt -match 'UNVERIFIED') }
+  $hsha = Sha "$r\hashes.csv"; $cu2 = Get-Content "$r\custody.txt" -Raw; $rp2 = Get-Content "$r\report.txt" -Raw
+  T 'custody.txt records the SHA-256 of hashes.csv' ($cu2 -match ('hashes\.csv sha256 : ' + $hsha))
+  T 'report.txt records the SHA-256 of hashes.csv' ($rp2 -match ('hashes\.csv sha256 : ' + $hsha))
   T 'HTML report is listed in hashes.csv' ([bool]($rep -and (Import-Csv "$r\hashes.csv" | ? { $_.file -eq $rep.Name })))
   # hashes.csv: every listed file matches a fresh hash of the extracted copy
   $bad = 0; $n2 = 0; foreach ($row in (Import-Csv "$r\hashes.csv")) { $p = Join-Path $r $row.file; $n2++; if (-not (Test-Path -LiteralPath $p) -or (Sha $p) -ne $row.sha256) { $bad++ } }
@@ -146,6 +150,7 @@ if (Test-Path Z:\) { $o = (& $c0f --yes --no-ram --out 'Z:\o' 2>&1 | Out-String)
 # RAM image (only with -Ram: writes a file as large as the installed memory)
 if ($Ram) {
   $o = (& $c0f --yes --no-archive --out "$Work\ram" 2>&1 | Out-String); $wd = Get-ChildItem "$Work\ram" -Directory | Select -First 1
+  if (-not $wd) { 'RAM run produced no work folder; c0f exit ' + $LASTEXITCODE + '; free GB on C: ' + [int]((Get-PSDrive C).Free / 1GB); ($o -split "`n" | Select -Last 12) | % { '   | ' + $_.TrimEnd() } }
   $mi = Import-Csv "$($wd.FullName)\items.csv" | ? { $_.id -eq 'MEM-RAM' }; $img = Get-Item "$($wd.FullName)\raw\memory\physmem.raw" -EA SilentlyContinue; $inst = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
   T 'RAM image: MEM-RAM item OK' ($mi -and $mi.status -eq 'OK') ($mi.status + ' ' + $mi.detail)
   T 'RAM image: physmem.raw is at least the installed memory' ($img -and $img.Length -ge ($inst * 0.9)) ("$($img.Length) vs $inst")
