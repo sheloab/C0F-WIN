@@ -404,14 +404,14 @@ int wmain(int argc, wchar_t **wa) {
 
   /* space: work folder + archive (worst case: not compressed) must fit, and free space must stay above the hard floor (5 % of the volume, at least 1 GB) */
   ULARGE_INTEGER fr, tot, tf; wchar_t wo[PM]; u2w(OUTBASE, wo, PM); fr.QuadPart = tot.QuadPart = 0; GetDiskFreeSpaceExW(wo, &fr, &tot, &tf);
-  uint64_t need = EST_RAW * 2, floor_ = tot.QuadPart / 20; if (floor_ < (1ULL << 30)) floor_ = 1ULL << 30; int space_ok = fr.QuadPart >= need + floor_;
+  uint64_t need = OPT_NOARC ? EST_RAW : EST_RAW * 2, floor_ = tot.QuadPart / 20; if (floor_ < (1ULL << 30)) floor_ = 1ULL << 30; int space_ok = fr.QuadPart >= need + floor_;
   char s1[32], s2[32], s3[32], s4[32]; human(EST_RAW, s1, 32); human(need, s2, 32); human(fr.QuadPart, s3, 32); human(floor_, s4, 32);
   printf("\n==============================================================================\n  READ THIS BEFORE YOU CONTINUE\n==============================================================================\n"
          "  This program collects evidence from THIS running Windows system: registry hives, event logs,\n  $MFT, USN journal, Prefetch, tasks, processes, services and network state.\n  Unless you use --no-ram it also takes a RAM image: a signed kernel driver is loaded for a few minutes.\n"
          "  It writes to the output folder and the system keeps changing while it runs.\n  The result contains password hashes and personal data: authorized use only.\n\n"
-         "  Output folder : %s\n  Space needed  : about %s of collected data + the same again for the archive = %s\n  Free space    : %s   (hard floor kept free: %s)  -> %s\n"
+         "  Output folder : %s\n  Space needed  : about %s of collected data%s = %s\n  Free space    : %s   (hard floor kept free: %s)  -> %s\n"
          "  Archive       : %s.7z (7-Zip AES-256, file names encrypted)\n  Password      : %s\n==============================================================================\n\n",
-         OUTBASE, s1, s2, s3, s4, space_ok ? "OK" : "NOT ENOUGH SPACE", NAME, OPT_PWPROMPT ? "you will be asked" : (!strcmp(PW_SRC, "option") ? "set with --password" : "the short host name"));
+         OUTBASE, s1, OPT_NOARC ? " (no archive is made)" : " + the same again for the archive", s2, s3, s4, space_ok ? "OK" : "NOT ENOUGH SPACE", NAME, OPT_PWPROMPT ? "you will be asked" : (!strcmp(PW_SRC, "option") ? "set with --password" : "the short host name"));
   if (!space_ok) { fprintf(stderr, "Not enough free space on the output disk. Use --out to point to external media with more space.\n"); discard_work(); return 5; }
   if (OPT_DRY) { printf("Dry run: nothing collected.\n"); discard_work(); return 0; }
   if (!OPT_YES) { char ans[64]; printf("Type YES to start: "); fflush(stdout); if (!fgets(ans, sizeof ans, stdin) || strncmp(ans, "YES", 3) != 0 || (ans[3] != '\n' && ans[3] != '\r' && ans[3] != 0)) { printf("Not confirmed. Nothing collected.\n"); discard_work(); return 1; } }
