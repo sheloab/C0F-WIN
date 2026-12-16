@@ -4,10 +4,27 @@ Step by step with real output. Every option and output file is in [REFERENCE.md]
 
 ## 1. Before you start
 
+> **ANTIVIRUS / EDR.** `c0f-ntfs` reads the volume directly and WinPmem loads a kernel driver, so security products can treat
+> them as suspicious: Microsoft Defender has flagged a build of `c0f-ntfs` with a generic machine-learning detection
+> (`Trojan:Win32/Bearfoos.A!ml`, a known false-positive class) and quarantined it. If a kit file is quarantined, `c0f.exe`
+> refuses to run (kit check, exit 4) and nothing is collected. Before an acquisition: run from external media, ask the
+> security team to allow the kit folder (or its SHA-256 values from `SHA256SUMS`), and confirm with `c0f.exe --dry-run`.
+> Do not turn protection off system-wide on the machine you are examining. A detection of the RAM driver or of a file with a
+> spoofed name inside the evidence is expected: the copy is reported as failed with the reason, not hidden.
+
+
+> **IMPORTANT - STORAGE: a collection needs extra disk space.** `c0f.exe` writes the evidence to a working folder
+> *before* packing it, so the folder and the finished archive exist at the same time: plan for about **twice the
+> collected size**, plus the **RAM image (as large as the installed memory)**. A small server needs a few GB; a busy
+> system (large event logs, `$MFT`, browser profiles, databases, containers) can need tens of GB or more. Use `--out`
+> on a **separate disk** (USB disk, network share), not the disk you are examining. The start screen shows the space
+> needed and the free space; if space runs low the run stops cleanly and archives what it has.
+
+
 1. On your own workstation, verify the release ([VERIFY.md](VERIFY.md)). The kit also checks itself when it starts: it verifies the signature of `SHA256SUMS` and the hash of every kit file, and refuses to collect from a kit that fails (exit 4).
 2. Copy the whole `C0F-KIT` folder to external media. Do not copy only `c0f.exe`: it uses `bin\` (raw reader, 7-Zip, RAM tool), `minisign\` and `report-viewer.html` from the same folder.
 3. On the target, open an elevated (Administrator) PowerShell or command prompt and run `c0f.exe` from the kit folder.
-4. Choose the output folder with `--out` on external media with enough free space. The RAM image is as large as the installed memory, and the archive needs the same space again.
+4. Choose the output folder with `--out` on external media with enough free space (see the storage notice above): the RAM image is as large as the installed memory, and the archive needs about the same space again.
 5. The result contains password hashes, browser data and personal data: authorized use only.
 
 ## 2. Run it
@@ -53,6 +70,8 @@ A finished run prints one line per step and a summary:
      [C0F] COLLECTION FINISHED - status: COMPLETE
 
 Next to the output folder you get `<HOST>_<IP>_<date>_<time>-<5 digits>_UTC<offset>.7z` (AES-256, file names encrypted, password = the short host name unless you set `--password`), its `.sha256`, a readable `.report.txt` and the `.custody.txt`. Check the archive hash against the `.sha256` file and the custody file before you leave the system.
+
+**Integrity check in the HTML report.** When you open the report and load the extracted collection folder, the page re-computes the SHA-256 of every file and compares it with `hashes.csv`. A clean run shows a green "Integrity check passed". If any file was changed, is missing, or is not listed, a red warning names it ("CHANGED since collected"), and the file can still be opened and read. The check also compares `hashes.csv` itself with the value recorded in `custody.txt`. It runs in your browser only; nothing is sent anywhere.
 
 Statuses: `OK` collected; `EMPTY` present but empty; `NOT_FOUND` not on this system (normal for IIS, SQL Server, Docker and the like on a system without them); `SKIPPED` left out on purpose (size limit, `--no-ram`); `PARTIAL`, `FAILED`, `TIMEOUT` need a look at `failures.csv`. Exit code 0 = no failed item, 1 = at least one failed item.
 

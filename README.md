@@ -7,6 +7,21 @@ The Windows side of **C0F**, the portable live-response evidence collector (Linu
 `c0f.exe`, is built and tested on lab systems (Windows Server 2022, Windows 11) and is documented in
 [docs/GUIDE.md](docs/GUIDE.md) and [docs/REFERENCE.md](docs/REFERENCE.md); it ships in the next signed release.
 
+> **IMPORTANT - STORAGE: a collection needs extra disk space.** `c0f.exe` writes the evidence to a working folder
+> *before* packing it, so the folder and the finished archive exist at the same time: plan for about **twice the
+> collected size**, plus the **RAM image (as large as the installed memory)**. A small server needs a few GB; a busy
+> system (large event logs, `$MFT`, browser profiles, databases, containers) can need tens of GB or more. Use `--out`
+> on a **separate disk** (USB disk, network share), not the disk you are examining. The start screen shows the space
+> needed and the free space; if space runs low the run stops cleanly and archives what it has.
+
+> **ANTIVIRUS / EDR.** `c0f-ntfs` reads the volume directly and WinPmem loads a kernel driver, so security products can treat
+> them as suspicious: Microsoft Defender has flagged a build of `c0f-ntfs` with a generic machine-learning detection
+> (`Trojan:Win32/Bearfoos.A!ml`, a known false-positive class) and quarantined it. If a kit file is quarantined, `c0f.exe`
+> refuses to run (kit check, exit 4) and nothing is collected. Before an acquisition: run from external media, ask the
+> security team to allow the kit folder (or its SHA-256 values from `SHA256SUMS`), and confirm with `c0f.exe --dry-run`.
+> Do not turn protection off system-wide on the machine you are examining. A detection of the RAM driver or of a file with a
+> spoofed name inside the evidence is expected: the copy is reported as failed with the reason, not hidden.
+
 ## c0f-ntfs
 
 Opens the volume (`\\.\X:`) read-only and copies files straight from the NTFS structures, so files that Windows
