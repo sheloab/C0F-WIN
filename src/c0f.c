@@ -5,6 +5,7 @@
  * Raw NTFS copies come from c0f-ntfs (separate program in the kit); live data comes from Windows APIs, never from cmd.exe.
  * SPDX-License-Identifier: MIT OR GPL-2.0-or-later */
 #define WIN32_LEAN_AND_MEAN
+#include <ctype.h>
 #include <windows.h>
 #include <winsvc.h>
 #include <tlhelp32.h>
@@ -30,6 +31,7 @@ static char RAMTOOL[PM];
 static int OPT_YES, OPT_DRY, OPT_PWPROMPT, OPT_FORCE, OPT_KEEPWORK, OPT_NOARC, IS64;
 static int N_OK, N_EMPTY, N_NOTFOUND, N_FAIL, N_PART, N_SKIPITEM;
 static FILE *ITEMS, *FAILS, *LOGF;
+static char CASE_ID[96], INCIDENT[480], COLLECTOR[240], OPT_CASE_S[512], OPT_INC_S[512], OPT_COL_S[512];
 static char TS_START_UTC[40], TS_END_UTC[40], TS_START_LOCAL[48], TS_END_LOCAL[48];
 static char OSNAME[256] = "Windows", OSVER[64], ARCH[16], KITSTATE[160] = "not checked";
 static uint64_t EST_RAW;
@@ -341,6 +343,7 @@ static void write_texts(const char *report, const char *custody, const char *arc
   for (int i = 0; i < 2; i++) { FILE *x = o[i]; if (!x) continue;
     fprintf(x, "C0F for Windows %s - %s\n===================================================\n", C0F_VERSION, i == 0 ? "collection report" : "chain of custody summary");
     fprintf(x, "Host            : %s (%s)\nSystem          : %s, version %s, %s\nStarted (UTC)   : %s   local: %s\nFinished (UTC)  : %s   local: %s\n", HOST, HOSTIP, OSNAME, OSVER, ARCH, TS_START_UTC, TS_START_LOCAL, TS_END_UTC, TS_END_LOCAL);
+    fprintf(x, "Case ID         : %s\nIncident name   : %s\nCollector name  : %s\n", CASE_ID, INCIDENT, COLLECTOR);
     fprintf(x, "Kit             : %s\n", KITSTATE);
     fprintf(x, "Items           : collected %d, empty %d, not found %d, skipped (size limit) %d, failed/timeout %d, partial %d\n", N_OK, N_EMPTY, N_NOTFOUND, N_SKIPITEM, N_FAIL, N_PART);
     fprintf(x, "Files hashed    : %d (hashes.csv: SHA-256 + MD5 + size + last write)\n", NHASH);
@@ -353,13 +356,42 @@ static void write_texts(const char *report, const char *custody, const char *arc
 }
 
 /* ---------------------------------------------------------------- main */
+/* ---------------------------------------------------------------- case ID, incident name, collector name */
+static int case_ok(const char *c) { size_t n = strlen(c); if (!n || n > 64) return 0; for (; *c; c++) if (!isalnum((unsigned char)*c) && *c != '.' && *c != '_' && *c != '-') return 0; return 1; }
+static void clean_text(char *t, int maxchars) {                      /* free text: drop control characters, keep at most maxchars characters (UTF-8 safe) */
+  char *o = t; int chars = 0; for (const unsigned char *q = (const unsigned char *)t; *q; q++) { if (*q < 0x20 || *q == 0x7f) continue;
+    if ((*q & 0xC0) != 0x80) { if (chars >= maxchars) break; chars++; } *o++ = (char)*q; } *o = 0; }
+static void read_line_u(char *out, size_t n) {
+  out[0] = 0; HANDLE in = GetStdHandle(STD_INPUT_HANDLE); DWORD mode = 0;
+  if (GetConsoleMode(in, &mode)) { wchar_t w[512]; DWORD got = 0; if (ReadConsoleW(in, w, 511, &got, NULL)) { w[got] = 0; w2u(w, out, (int)n); } }
+  else if (!fgets(out, (int)n, stdin)) out[0] = 0;
+  size_t l = strlen(out); while (l && (out[l - 1] == '\n' || out[l - 1] == '\r')) out[--l] = 0; }
+static void apply_case_fields(void) {
+  SYSTEMTIME t; GetLocalTime(&t); char st1[32], st2[48], in[512];
+  snprintf(st1, sizeof st1, "%04d%02d%02d-%02d%02d%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+  snprintf(st2, sizeof st2, "%04d-%02d-%02d %02d:%02d:%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+  snprintf(CASE_ID, sizeof CASE_ID, "%s", OPT_CASE_S); snprintf(INCIDENT, sizeof INCIDENT, "%s", OPT_INC_S); snprintf(COLLECTOR, sizeof COLLECTOR, "%s", OPT_COL_S);
+  if (!OPT_YES && !OPT_DRY) {
+    while (!CASE_ID[0]) { printf("Case ID (letters, digits . _ -), Enter = %s: ", st1); fflush(stdout); read_line_u(in, sizeof in);
+      if (!in[0]) snprintf(CASE_ID, sizeof CASE_ID, "%s", st1); else if (case_ok(in)) snprintf(CASE_ID, sizeof CASE_ID, "%s", in); else printf("  Only letters, digits, dot, underscore, dash (max 64). Try again.\n"); }
+    if (!INCIDENT[0]) { printf("Incident name (free text), Enter = C0F for Windows on %s: ", st2); fflush(stdout); read_line_u(in, sizeof in); snprintf(INCIDENT, sizeof INCIDENT, "%s", in); }
+    if (!COLLECTOR[0]) { printf("Collector name, Enter = anonymous: "); fflush(stdout); read_line_u(in, sizeof in); snprintf(COLLECTOR, sizeof COLLECTOR, "%s", in); }
+  }
+  if (!CASE_ID[0]) snprintf(CASE_ID, sizeof CASE_ID, "%s", st1);
+  clean_text(INCIDENT, 120); if (!INCIDENT[0]) snprintf(INCIDENT, sizeof INCIDENT, "C0F for Windows on %s", st2);
+  clean_text(COLLECTOR, 64); if (!COLLECTOR[0]) snprintf(COLLECTOR, sizeof COLLECTOR, "anonymous");
+}
+
 static void usage(void) {
   printf("C0F for Windows %s - live-response evidence collector (early version)\n\n"
          "usage: c0f.exe [options]\n"
          "  --out DIR          output folder (default: <kit folder>\\<HOSTNAME>)\n"
          "  --password TEXT    archive password (default: short host name)\n"
          "  --password-prompt  ask for the archive password\n"
-         "  --yes              do not ask for confirmation (unattended)\n"
+         "  --case ID          case ID: letters, digits . _ - only, max 64 (default: date-time stamp)\n"
+         "  --incident NAME    incident / case name, free text, max 120 (default: \"C0F for Windows on <date time>\")\n"
+         "  --collector NAME   collector name, free text, max 64 (default: anonymous); --examiner is the same\n"
+         "  --yes              do not ask any question (unattended; anything not given gets its default)\n"
          "  --dry-run          show the warning screen and the space estimate, collect nothing\n"
          "  --keep-work        keep the (NOT encrypted) working folder after the archive is tested\n"
          "  --no-archive       collect only, no archive (working folder stays)\n"
@@ -386,6 +418,9 @@ int wmain(int argc, wchar_t **wa) {
     else if (!strcmp(a, "--max-file-mb") && i + 1 < argc) { char t[32]; w2u(wa[++i], t, sizeof t); long v = atol(t); if (v < 1) { fprintf(stderr, "--max-file-mb needs a number >= 1\n"); return 2; } MAXFILE = (uint64_t)v << 20; }
     else if (!strcmp(a, "--out") && i + 1 < argc) w2u(wa[++i], outopt, sizeof outopt);
     else if (!strcmp(a, "--password") && i + 1 < argc) { w2u(wa[++i], PW, sizeof PW); strcpy(PW_SRC, "option"); }
+    else if (!strcmp(a, "--case") && i + 1 < argc) { w2u(wa[++i], OPT_CASE_S, sizeof OPT_CASE_S); if (!case_ok(OPT_CASE_S)) { fprintf(stderr, "--case may contain only letters, digits, dot, underscore and dash (max 64)\n"); return 2; } }
+    else if (!strcmp(a, "--incident") && i + 1 < argc) w2u(wa[++i], OPT_INC_S, sizeof OPT_INC_S);
+    else if ((!strcmp(a, "--collector") || !strcmp(a, "--examiner")) && i + 1 < argc) w2u(wa[++i], OPT_COL_S, sizeof OPT_COL_S);
     else if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage(); return 0; } else { fprintf(stderr, "unknown option: %s (try --help)\n", a); return 2; } }
   /* the 32-bit launcher must see the real System32, not the redirected one */
   typedef BOOL (WINAPI *dis_t)(PVOID *); dis_t dis = (dis_t)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "Wow64DisableWow64FsRedirection"); PVOID old = NULL; if (dis) dis(&old);
@@ -405,6 +440,7 @@ int wmain(int argc, wchar_t **wa) {
   if (!kok && !OPT_FORCE) { fprintf(stderr, "Collection NOT started: the kit is not trusted. Get a fresh copy of the release and verify it on your workstation (docs\\VERIFY.md).\n"); return 4; }
   if (!kok) say("WARNING: continuing with an untrusted kit (--force-untrusted-kit). Do not use this result as evidence.");
   say("Host %s (%s), %s, version %s, %s", HOST, HOSTIP, OSNAME, OSVER, ARCH);
+  apply_case_fields(); say("Case ID: %s | Incident: %s | Collector: %s", CASE_ID, INCIDENT, COLLECTOR);
 
   /* working folders */
   snprintf(WORK, sizeof WORK, "%s\\%s", OUTBASE, NAME); snprintf(WORKROOT, sizeof WORKROOT, "%s", WORK); char p[PM];

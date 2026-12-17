@@ -22,7 +22,32 @@ The Windows side of **C0F**, the portable live-response evidence collector (Linu
 > Do not turn protection off system-wide on the machine you are examining. A detection of the RAM driver or of a file with a
 > spoofed name inside the evidence is expected: the copy is reported as failed with the reason, not hidden.
 
-## c0f-ntfs
+## Quick start: one command collects everything
+
+You do **not** name any file, folder or system: the collection list is built in.
+
+1. Copy the whole `C0F-KIT` folder to external media (a USB disk with free space; see the storage notice above).
+2. On the target Windows system, open the `C0F-KIT` folder and **double-click `C0F.cmd`** (it asks for Administrator rights by itself),
+   or run `c0f.exe` from an elevated prompt.
+3. Answer three questions, or press **Enter** at each one to accept the default:
+
+| Question | Allowed | Default if you press Enter |
+|---|---|---|
+| Case ID | letters, digits, `.` `_` `-` (max 64), e.g. `2026Dec17` | date-time stamp, e.g. `20261217-101530` |
+| Incident name | free text (max 120), e.g. `Case on XYZ123. Ltd` | `C0F for Windows on 2026-12-17 10:15:30` |
+| Collector name | free text (max 64), e.g. `Anynymous007` | `anonymous` |
+
+4. Type `YES` at the warning screen and wait. The result is **one encrypted archive** next to the kit (default password = the short host
+   name), with a report, a chain-of-custody file and a SHA-256 file beside it.
+
+Unattended (no questions at all; anything not given gets its default):
+
+    c0f.exe --yes --out E:\case
+    c0f.exe --yes --case 2026Dec17 --incident "Case on XYZ123. Ltd" --collector Anynymous007 --out E:\case
+
+`c0f-ntfs` (below) is a separate **advanced** tool for an analyst who wants one specific file or the `$MFT`; it is not needed for a normal collection.
+
+## c0f-ntfs (advanced: copy one specific file)
 
 Opens the volume (`\\.\X:`) read-only and copies files straight from the NTFS structures, so files that Windows
 keeps locked (registry hives, event logs, `$MFT`, `$UsnJrnl`, `pagefile.sys`) can be collected without any Windows tool.

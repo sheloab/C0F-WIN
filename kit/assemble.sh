@@ -14,7 +14,7 @@ K=$OUTDIR/C0F-KIT; [ -e "$K" ] && { echo "$K exists: remove it first"; exit 1; }
 ( cd vendor/7zip && sha256sum -c --quiet SHA256SUMS ) || { echo "vendor 7-Zip package does not match its recorded hash"; exit 1; }
 sh ./build.sh >/dev/null
 mkdir -p "$K/bin/x64" "$K/bin/x86" "$K/minisign/x86_64" "$K/minisign/aarch64" "$K/docs"
-cp build/win/c0f.exe "$K/c0f.exe"; cp build/win/c0f-ntfs-x86_64.exe build/win/c0f-ntfs-i686.exe "$K/bin/"
+cp build/win/c0f.exe "$K/c0f.exe"; cp kit/C0F.cmd "$K/C0F.cmd"; cp build/win/c0f-ntfs-x86_64.exe build/win/c0f-ntfs-i686.exe "$K/bin/"
 T=$(mktemp -d); 7z x -y -o"$T" vendor/7zip/7z2606-extra.7z >/dev/null
 cp "$T/x64/7za.exe" "$K/bin/x64/7za.exe"; cp "$T/7za.exe" "$K/bin/x86/7za.exe"; cp vendor/7zip/License.txt "$K/bin/7zip-License.txt"
 unzip -q "$VM/minisign-0.12-win64.zip" -d "$T/ms"

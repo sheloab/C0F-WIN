@@ -7,13 +7,14 @@ static void json_esc(char *o, size_t n, const char *s) {
   o[k] = 0;
 }
 static void write_report(void) {
-  char src[PM], dst[PM], meta[600], h[200], st[64], fn[PM]; SYSTEMTIME t; GetLocalTime(&t);
+  char src[PM], dst[PM], meta[2400], h[200], st[64], fn[PM], hc[300], hi[1000]; SYSTEMTIME t; GetLocalTime(&t);
   snprintf(src, sizeof src, "%s\\report-viewer.html", KIT); uint32_t len = 0; unsigned char *b = small_file(src, &len);
   if (!b) { item("REPORT-HTML", "HTML report (browse the collection)", "FAILED", "report-viewer.html is missing from the kit"); return; }
   const char *ph = "/*C0F-META*/{\"os\":\"\",\"host\":\"\",\"started\":\"\",\"case\":\"\",\"kit\":\"\"}"; char *at = strstr((char *)b, ph);
   if (!at) { free(b); item("REPORT-HTML", "HTML report (browse the collection)", "FAILED", "metadata placeholder not found in report-viewer.html"); return; }
   json_esc(h, sizeof h, HOST); snprintf(st, sizeof st, "%04d-%02d-%02d %02d:%02d:%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
-  snprintf(meta, sizeof meta, "/*C0F-META*/{\"os\":\"windows\",\"host\":\"%s\",\"started\":\"%s\",\"case\":\"\",\"kit\":\"c0f.exe %s\"}", h, st, C0F_VERSION);
+  json_esc(hc, sizeof hc, CASE_ID); json_esc(hi, sizeof hi, INCIDENT);
+  snprintf(meta, sizeof meta, "/*C0F-META*/{\"os\":\"windows\",\"host\":\"%s\",\"started\":\"%s\",\"case\":\"%s\",\"incident\":\"%s\",\"kit\":\"c0f.exe %s\"}", h, st, hc, hi, C0F_VERSION);
   size_t pl = strlen(ph), ml = strlen(meta); size_t tail = (size_t)len - (size_t)(at - (char *)b) - pl;
   snprintf(fn, sizeof fn, "C0F Windows %s-%04d%02d%02d %02d-%02d-%02d.html", HOST, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
   for (char *q = fn; *q; q++) if (*q == '/' || *q == '\\' || *q == ':' || *q == '*' || *q == '?' || *q == '"' || *q == '<' || *q == '>' || *q == '|') *q = '_';

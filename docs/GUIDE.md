@@ -51,7 +51,7 @@ A dry run verifies the kit, shows the warning screen and the space estimate, and
 
 (The line "NOT the official C0F release key" appears only for a kit signed with a test key; a release shows `VERIFIED`.)
 
-Run for real (you type `YES`, or add `--yes` for unattended use):
+Run for real: the collector asks for a case ID, an incident name and a collector name (press Enter at each one for the default: a date-time stamp, `C0F for Windows on <date time>`, `anonymous`), then you type `YES`. Add `--yes` for unattended use (no questions; defaults for anything not given). Easiest way for a non-expert: double-click `C0F.cmd` in the kit folder.
 
     PS E:\C0F-KIT> .\c0f.exe --out E:\case
 

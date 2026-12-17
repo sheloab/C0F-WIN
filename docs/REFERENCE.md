@@ -11,7 +11,10 @@ Every option, every item, every output file. The step-by-step run is in [GUIDE.m
 | `--out DIR` | output folder (default: `<kit folder>\<HOSTNAME>`); use external media when the system disk is short of space |
 | `--password TEXT` | archive password (default: the short host name; a password cannot contain a double quote) |
 | `--password-prompt` | ask for the archive password (not echoed) |
-| `--yes` | do not ask for confirmation (unattended) |
+| `--case ID` | case ID: letters, digits, `.` `_` `-` only, max 64 (default: date-time stamp, e.g. `20261217-101530`); anything else is refused (exit 2) |
+| `--incident NAME` | incident / case name, free text, max 120 characters (default: `C0F for Windows on <date time>`) |
+| `--collector NAME` | collector name, free text, max 64 characters (default: `anonymous`); `--examiner` is the same option |
+| `--yes` | ask no question at all (unattended); anything not given gets its default |
 | `--dry-run` | show the warning screen and the space estimate, collect nothing |
 | `--no-ram` | do not take the RAM image (default: taken first; needs free space of about the installed RAM, twice for the archive) |
 | `--keep-work` | keep the working folder (NOT encrypted) after the archive is created and tested |
@@ -26,7 +29,7 @@ Exit codes: `0` finished, `1` finished with failed items, `2` usage error, `3` c
 ## Order of a run
 
 1. Kit check: `SHA256SUMS` signature and the hash of every kit file. A kit that fails stops the run (exit 4) unless `--force-untrusted-kit`.
-2. Warning screen with the space estimate; `YES` to continue (or `--yes`).
+2. Case ID, incident name and collector name are asked (Enter = default; none with `--yes`), then the warning screen with the space estimate; `YES` to continue (or `--yes`). The three values are written to the report, the chain-of-custody file and the HTML report.
 3. RAM image (`MEM-RAM`), first, because memory changes fastest.
 4. Live state (`LIVE-*`): processes, modules, network, services, drives, accounts, registry values, installed programs, environment.
 5. Catalog files (`RAW-*`): one raw NTFS pass that copies the files below, locked files included.
