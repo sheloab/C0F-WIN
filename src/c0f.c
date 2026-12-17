@@ -1,4 +1,4 @@
-/* c0f.exe - C0F for Windows launcher and core (version 0.1).
+/* c0f.exe - C0F for Windows launcher and core (version 0.3.0).
  * Verifies the kit, shows the warning screen, collects, writes report/custody/hashes, builds the encrypted archive.
  * Archive name and password follow C0F Linux exactly:
  *   <HOST>_<IP>_<DD-Mon-YYYY>_<HH-MM-SS>-<5 digit fraction>_UTC<+hhmm>.7z, default password = short host name.
@@ -17,7 +17,7 @@
 #include <stdint.h>
 #include "hash.h"
 
-#define C0F_VERSION "0.1"
+#define C0F_VERSION "0.3.0"
 #define OFFICIAL_KEY "RWTFlf0U9/S2PXk4OI50uQVSJDMd8eMj4fzXLKRv9IpU8ux5DvRQpr5p"
 #define PM 1040
 #define ITEM_LIMIT_SEC 1800

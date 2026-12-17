@@ -1,5 +1,7 @@
 # Corpus-0mnia Forensics (C0F) for Windows
 
+**Start here: [docs/STEP-BY-STEP.md](docs/STEP-BY-STEP.md)** - download, verify, run with one command, read the result.
+
 The Windows side of **C0F**, the portable live-response evidence collector (Linux version:
 [Corpus-0mnia-Forensics](https://github.com/sheloab/Corpus-0mnia-Forensics)).
 

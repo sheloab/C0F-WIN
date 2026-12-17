@@ -35,7 +35,7 @@ A dry run verifies the kit, shows the warning screen and the space estimate, and
 
       Corpus-0mnia Forensics
       Windows live-response evidence collector
-      C0F 0.1  |  kit: C:\kit4\C0F-KIT  |  arch: x86_64
+      C0F 0.3.0  |  kit: C:\kit4\C0F-KIT  |  arch: x86_64
 
     [C0F] Verifying kit integrity (signature + SHA-256 of every file) ...
     [C0F] KIT INTEGRITY: VERIFIED but NOT the official C0F release key (own build); 16 files match
