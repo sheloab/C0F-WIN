@@ -13,10 +13,10 @@ Full detail with real output: [GUIDE.md](GUIDE.md); every option: [REFERENCE.md]
 ## Before you start (2 minutes)
 
 * You need **Administrator** rights on the Windows system you want to examine, and approval from the system owner or incident lead.
-* Tested on Windows Server 2022 and Windows 11. It is written to run on older Windows too, but that is not tested yet.
+* Tested on Windows Server 2022, Windows 11 and Windows Server 2012 R2. Other Windows versions are not tested yet.
 * Plan **disk space**: the working folder and the finished archive exist at the same time (about twice the collected size), plus the
   **RAM image (as large as the installed memory)**. Use an **external disk or a network share** for the output, not the disk you examine.
-  The start screen shows the estimate and the free space; if space runs low the run stops cleanly and archives what it has.
+  The start screen shows the estimate and the free space. Low space is only a warning: C0F carries on, writes what fits, and lists the items it could not write.
 * **Antivirus / EDR:** the RAM tool loads a kernel driver and the raw NTFS reader opens the volume directly, so security products can
   react (Microsoft Defender flagged one earlier test build with a generic machine-learning detection). Ask the security team to allow the
   kit folder first, and run from external media. Do not switch protection off system-wide. If a kit file is removed, `c0f.exe` reports a failed kit
@@ -47,7 +47,7 @@ Or open an Administrator command prompt or PowerShell, go to the folder and run:
     .\c0f.exe
 
 First it checks its own files (signature and SHA-256 of every kit file). `KIT INTEGRITY: VERIFIED` is what you want. A test build shows
-"VERIFIED but NOT the official C0F release key". Anything like `COMPROMISED` means: stop, get a fresh copy of the release.
+"VERIFIED but NOT the official C0F release key". If the check fails (`COMPROMISED`), C0F warns and still collects; the report says the kit was not trusted: get a fresh copy of the release, verify it (step 1) and run again if you can.
 
 ## Step 4 - answer the questions (Enter = default)
 
@@ -58,7 +58,7 @@ First it checks its own files (signature and SHA-256 of every kit file). `KIT IN
 | Collector name | your name or alias (max 64), e.g. `Anynymous007` | `anonymous` |
 
 Then read the **warning screen** (output folder, space needed and free, archive name, password) and type `YES`. Anything else aborts and nothing is collected.
-The output folder is `<kit folder>\<HOSTNAME>` unless you start with `--out E:\case`.
+The output folder is `<kit folder>\<HOSTNAME>` unless you start with `--out E:\case`. C0F creates it wherever it runs, and says so if it has to use another folder.
 
 ## Step 5 - wait
 
@@ -68,7 +68,7 @@ logs, `$MFT`, USN journal, Prefetch, browser data ...), then parsers and analysi
 
 ## Step 6 - the result
 
-At the end you get one line per step and `COLLECTION FINISHED - status: COMPLETE`. In the output folder:
+At the end you get one line per step and `COLLECTION FINISHED - status: COMPLETE`, then the end notice with **Output folder** (where the result is) and **HTML report** (inside the archive, after extracting). In the output folder:
 
     <HOST>_<IP>_<date>_<time>-<5 digits>_UTC<offset>.7z         the evidence (AES-256, file names encrypted)
     ... .sha256     ... .report.txt     ... .custody.txt         hash, readable report, chain-of-custody summary
@@ -108,7 +108,8 @@ space estimate and collects nothing - a good first test.
 |---|---|---|
 | `WARNING: C0F is NOT running with administrator rights` | not run as Administrator | collection continues but raw disk, RAM and some system data are missing: use `C0F.cmd` (it elevates) or an Administrator prompt |
 | `WARNING: the kit check did NOT pass` (collection continues) | a kit file is missing or changed, often removed by antivirus | allow the folder in the security product, copy a fresh kit, verify it again |
-| exit 5, not enough free space | the output disk is too small | `--out` to a bigger external disk, or `--no-ram` |
+| `WARNING: probably not enough free space` | the output disk may be too small | collection continues and lists what could not be written; use `--out` on a bigger external disk, or `--no-ram` |
+| `signature NOT checked` (Windows 7, 8.1, Server 2012 R2) | the kit's `minisign.exe` needs update KB2999226 and cannot start; the file hashes are still checked | collection continues; install the update or check the signature on your workstation |
 | exit 2 | wrong option, or a case ID with illegal characters, or you did not type `YES` | read the message; run again |
 | exit 1 | finished, but some items failed (listed in `failures.csv` and the report) | normal on locked or missing items; read the report |
 | exit 6 | the archive could not be created; the working folder is kept (NOT encrypted) | free space and run again; protect the folder |
