@@ -1,4 +1,4 @@
-/* c0f.exe - C0F for Windows launcher and core (version 0.3.0).
+/* c0f.exe - C0F for Windows launcher and core (version 0.3.1).
  * Verifies the kit, shows the warning screen, collects, writes report/custody/hashes, builds the encrypted archive.
  * Archive name and password follow C0F Linux exactly:
  *   <HOST>_<IP>_<DD-Mon-YYYY>_<HH-MM-SS>-<5 digit fraction>_UTC<+hhmm>.7z, default password = short host name.
@@ -17,7 +17,7 @@
 #include <stdint.h>
 #include "hash.h"
 
-#define C0F_VERSION "0.3.0"
+#define C0F_VERSION "0.3.1"
 #define OFFICIAL_KEY "RWTFlf0U9/S2PXk4OI50uQVSJDMd8eMj4fzXLKRv9IpU8ux5DvRQpr5p"
 #define PM 1040
 #define ITEM_LIMIT_SEC 1800
@@ -26,14 +26,15 @@
 static char KIT[PM], OUTBASE[PM], WORK[PM], NAME[PM], HOST[64], HOSTIP[64], DRV[4] = "C:";
 static char PW[256], PW_SRC[32] = "short hostname", ARC[PM];
 static char HELPER[PM], Z7[PM], MINISIGN[PM];
-static int OPT_NORAM, RAM_OK;
+static int OPT_NORAM, RAM_OK, NOADMIN;
 static char RAMTOOL[PM];
 static int OPT_YES, OPT_DRY, OPT_PWPROMPT, OPT_FORCE, OPT_KEEPWORK, OPT_NOARC, IS64;
 static int N_OK, N_EMPTY, N_NOTFOUND, N_FAIL, N_PART, N_SKIPITEM;
 static FILE *ITEMS, *FAILS, *LOGF;
+static char HTMLNAME[512];
 static char CASE_ID[96], INCIDENT[480], COLLECTOR[240], OPT_CASE_S[512], OPT_INC_S[512], OPT_COL_S[512];
 static char TS_START_UTC[40], TS_END_UTC[40], TS_START_LOCAL[48], TS_END_LOCAL[48];
-static char OSNAME[256] = "Windows", OSVER[64], ARCH[16], KITSTATE[160] = "not checked";
+static char OSNAME[256] = "Windows", OSVER[64], ARCH[16], KITSTATE[400] = "not checked"; static int KITOK = 1;
 static uint64_t EST_RAW;
 
 /* ---------------------------------------------------------------- text helpers */
@@ -47,9 +48,20 @@ static void u2wp(const char *u, wchar_t *w, int n) {
   if (!k || k >= PM) { u2w(u, w, n); return; }
   if (f[0] == L'\\' && f[1] == L'\\') _snwprintf(w, n, L"\\\\?\\UNC\\%ls", f + 2); else _snwprintf(w, n, L"\\\\?\\%ls", f);
 }
+static char EARLYLOG[16384];
 static void say(const char *fmt, ...) {
   char b[2048]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
-  printf("[C0F] %s\n", b); fflush(stdout); if (LOGF) { fprintf(LOGF, "[C0F] %s\n", b); fflush(LOGF); }
+  printf("[C0F] %s\n", b); fflush(stdout);
+  if (LOGF) { fprintf(LOGF, "[C0F] %s\n", b); fflush(LOGF); }
+  else { size_t l = strlen(EARLYLOG); snprintf(EARLYLOG + l, sizeof EARLYLOG - l, "[C0F] %s\n", b); } /* kept until the log file exists */
+}
+static LONG WINAPI crash_filter(EXCEPTION_POINTERS *e) {
+  /* last resort: say what happened and where the data is; the working folder is left as it is */
+  fprintf(stderr, "\n[C0F] UNEXPECTED ERROR 0x%08lX. Everything collected so far is kept in the output folder; see c0f-run.log.\n", (unsigned long)e->ExceptionRecord->ExceptionCode);
+  if (LOGF) { fprintf(LOGF, "[C0F] UNEXPECTED ERROR 0x%08lX at %p; run stopped here, collected data kept\n", (unsigned long)e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress); fflush(LOGF); }
+  if (ITEMS) fflush(ITEMS);
+  if (FAILS) fflush(FAILS);
+  return EXCEPTION_EXECUTE_HANDLER;
 }
 static void utc_now(char *o, size_t n) { SYSTEMTIME st; GetSystemTime(&st); snprintf(o, n, "%04d-%02d-%02dT%02d:%02d:%02dZ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond); }
 static long tz_bias_min(void) { TIME_ZONE_INFORMATION tz; DWORD r = GetTimeZoneInformation(&tz); return -(tz.Bias + (r == TIME_ZONE_ID_DAYLIGHT ? tz.DaylightBias : 0)); }
@@ -72,7 +84,10 @@ static int file_hash(const char *path, char sha[65], char md5[33], uint64_t *siz
 }
 static FILE *fopen_u(const char *path, const wchar_t *mode) { wchar_t w[PM]; u2wp(path, w, PM); return _wfopen(w, mode); }
 static void csvq(FILE *f, const char *s) { fputc('"', f); for (; *s; s++) { if (*s == '"') fputc('"', f); fputc(*s, f); } fputc('"', f); }
-static int dir_make(const char *p) { wchar_t w[PM]; u2wp(p, w, PM); return CreateDirectoryW(w, NULL) || GetLastError() == ERROR_ALREADY_EXISTS; }
+static int dir_make(const char *p) { /* also creates missing parent folders */
+  wchar_t w[PM]; u2wp(p, w, PM);
+  for (wchar_t *c = w + 3; *c; c++) if (*c == L'\\') { *c = 0; CreateDirectoryW(w, NULL); *c = L'\\'; }
+  return CreateDirectoryW(w, NULL) || GetLastError() == ERROR_ALREADY_EXISTS; }
 static int exists(const char *p) { wchar_t w[PM]; u2wp(p, w, PM); return GetFileAttributesW(w) != INVALID_FILE_ATTRIBUTES; }
 static void rmtree(const char *dir) {
   wchar_t pat[PM], wd[PM]; char sub[PM], nm[PM]; WIN32_FIND_DATAW fd; u2wp(dir, wd, PM); _snwprintf(pat, PM, L"%ls\\*", wd);
@@ -181,10 +196,14 @@ static int verify_kit(void) {
   snprintf(sums, sizeof sums, "%s\\SHA256SUMS", KIT); snprintf(sig, sizeof sig, "%s\\SHA256SUMS.minisig", KIT); snprintf(pub, sizeof pub, "%s\\c0f-minisign.pub", KIT);
   snprintf(out, sizeof out, "%s\\minisign-check.txt", OUTBASE);
   if (!exists(sums)) { snprintf(KITSTATE, sizeof KITSTATE, "FAILED: SHA256SUMS missing"); return 0; }
-  int sigok = 0, official = 0;
+  int sigok = 0, official = 0, mscannot = 0;
   if (IS64 && exists(MINISIGN) && exists(sig)) {
     snprintf(cmd, sizeof cmd, "\"%s\" -Vm \"%s\" -x \"%s\" -P %s", MINISIGN, sums, sig, OFFICIAL_KEY);
-    if (run(cmd, out, NULL, 60, &rc) == 0 && rc == 0) { sigok = 1; official = 1; }
+    int rr = run(cmd, out, NULL, 60, &rc); if (rr < 0) rc = 0xFFFFFFFFUL;
+    /* the program could not even start (missing runtime DLL, bad image): this says nothing about the signature */
+    if (rr < 0 || (rr == 0 && (rc == 0xC0000135UL || rc == 0xC000007BUL || rc == 0xC0000139UL || rc == 0xC0000142UL))) mscannot = 1;
+    if (rr == 0 && rc == 0) { sigok = 1; official = 1; }
+    else if (mscannot) { /* do not try the second key with a program that cannot run */ }
     else if (exists(pub)) {
       snprintf(cmd, sizeof cmd, "\"%s\" -Vm \"%s\" -x \"%s\" -p \"%s\"", MINISIGN, sums, sig, pub);
       if (run(cmd, out, NULL, 60, &rc) == 0 && rc == 0) sigok = 1;
@@ -204,6 +223,7 @@ static int verify_kit(void) {
   if (bad) { snprintf(KITSTATE, sizeof KITSTATE, "COMPROMISED: %d of %d kit file(s) missing or changed", bad, nfile); return 0; }
   if (official) { snprintf(KITSTATE, sizeof KITSTATE, "VERIFIED: official C0F release key, %d files match", nfile); return 1; }
   if (sigok) { snprintf(KITSTATE, sizeof KITSTATE, "VERIFIED but NOT the official C0F release key (own build); %d files match", nfile); return 1; }
+  if (mscannot) { snprintf(KITSTATE, sizeof KITSTATE, "file hashes match (%d files); signature NOT checked: minisign.exe cannot start on this Windows (exit 0x%08lX; Windows 7, 8.1 and Server 2012 R2 need the Universal C Runtime update KB2999226): check the signature on your workstation", nfile, (unsigned long)rc); return 1; }
   if (!IS64) { snprintf(KITSTATE, sizeof KITSTATE, "file hashes match (%d files); signature NOT checked (no minisign for 32-bit Windows): check it on your workstation", nfile); return 1; }
   snprintf(KITSTATE, sizeof KITSTATE, "SIGNATURE NOT VALID: hashes match (%d files) but SHA256SUMS is not signed by a key I can check", nfile); return 0;
 }
@@ -344,7 +364,7 @@ static void write_texts(const char *report, const char *custody, const char *arc
     fprintf(x, "C0F for Windows %s - %s\n===================================================\n", C0F_VERSION, i == 0 ? "collection report" : "chain of custody summary");
     fprintf(x, "Host            : %s (%s)\nSystem          : %s, version %s, %s\nStarted (UTC)   : %s   local: %s\nFinished (UTC)  : %s   local: %s\n", HOST, HOSTIP, OSNAME, OSVER, ARCH, TS_START_UTC, TS_START_LOCAL, TS_END_UTC, TS_END_LOCAL);
     fprintf(x, "Case ID         : %s\nIncident name   : %s\nCollector name  : %s\n", CASE_ID, INCIDENT, COLLECTOR);
-    fprintf(x, "Kit             : %s\n", KITSTATE);
+    fprintf(x, "Kit             : %s\n", KITSTATE); if (NOADMIN) fprintf(x, "ADMIN WARNING   : not run as administrator; raw disk, RAM and some system data could not be collected. Analysis of this result may be incomplete.\n"); if (!KITOK) fprintf(x, "KIT WARNING     : the kit check did not pass; the collection ran anyway. Verify the kit and treat this result with care.\n");
     fprintf(x, "Items           : collected %d, empty %d, not found %d, skipped (size limit) %d, failed/timeout %d, partial %d\n", N_OK, N_EMPTY, N_NOTFOUND, N_SKIPITEM, N_FAIL, N_PART);
     fprintf(x, "Files hashed    : %d (hashes.csv: SHA-256 + MD5 + size + last write)\n", NHASH);
     if (HASHES_SHA[0]) fprintf(x, "                  hashes.csv sha256 : %s\n", HASHES_SHA);
@@ -399,7 +419,7 @@ static void usage(void) {
          "  --parse-evtx LOG CSV   convert one copied .evtx file to CSV and exit\n"
          "  --parse-pf FILE CSV    convert one copied Prefetch (.pf) file to CSV and exit\n"
          "  --max-file-mb N    skip single files above N MB and list them as skipped (default 2048)\n"
-         "  --force-untrusted-kit   continue although the kit check failed (never use on a real case)\n", C0F_VERSION);
+         "  --force-untrusted-kit   accepted for compatibility; a failed kit check never stops the run any more\n", C0F_VERSION);
 }
 
 int wmain(int argc, wchar_t **wa) {
@@ -424,6 +444,7 @@ int wmain(int argc, wchar_t **wa) {
     else if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage(); return 0; } else { fprintf(stderr, "unknown option: %s (try --help)\n", a); return 2; } }
   /* the 32-bit launcher must see the real System32, not the redirected one */
   typedef BOOL (WINAPI *dis_t)(PVOID *); dis_t dis = (dis_t)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "Wow64DisableWow64FsRedirection"); PVOID old = NULL; if (dis) dis(&old);
+  SetUnhandledExceptionFilter(crash_filter);
   os_detect(); host_identity(); kit_paths(); make_name();
   { wchar_t sd[PM]; char u[PM]; if (GetSystemDirectoryW(sd, PM)) { w2u(sd, u, sizeof u); DRV[0] = u[0]; DRV[1] = ':'; DRV[2] = 0; } }
   snprintf(OUTBASE, sizeof OUTBASE, "%s", outopt[0] ? outopt : KIT); if (!outopt[0]) { char t[PM]; snprintf(t, sizeof t, "%s\\%s", KIT, HOST); snprintf(OUTBASE, sizeof OUTBASE, "%s", t); }
@@ -434,18 +455,21 @@ int wmain(int argc, wchar_t **wa) {
   printf("\n  Corpus-0mnia Forensics\n  Windows live-response evidence collector\n  C0F %s  |  kit: %s  |  arch: %s\n\n", C0F_VERSION, KIT, ARCH); fflush(stdout);
   /* administrator: opening the raw volume read-only is the real test */
   { wchar_t v[16]; _snwprintf(v, 16, L"\\\\.\\%hs", DRV); HANDLE h = CreateFileW(v, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
-    if (h == INVALID_HANDLE_VALUE) { fprintf(stderr, "C0F needs an elevated (Administrator) prompt: cannot open the raw volume %s (error %lu).\n", DRV, (unsigned long)GetLastError()); return 3; } CloseHandle(h); }
-  if (!exists(HELPER) || !exists(Z7)) { fprintf(stderr, "kit incomplete: need %s and %s\n", HELPER, Z7); return 3; }
+    if (h == INVALID_HANDLE_VALUE) { NOADMIN = 1; say("WARNING: C0F is NOT running with administrator rights (cannot open the raw volume %s, error %lu).", DRV, (unsigned long)GetLastError());
+      say("For full capabilities C0F needs an elevated (Administrator) prompt: the raw disk copy (MFT, USN journal), the RAM image and some system data cannot be collected without it.");
+      say("Collection continues, but some data will be missing and the result may be incomplete: forensic analysis based on it can become non-deterministic. Items that could not be collected are listed as failed."); } else CloseHandle(h); }
+  if (!exists(HELPER) || !exists(Z7)) say("WARNING: kit incomplete (need %s and %s). Collection continues; the raw-disk or archive steps will be listed as failed.", HELPER, Z7);
   say("Verifying kit integrity (signature + SHA-256 of every file) ..."); int kok = verify_kit(); say("KIT INTEGRITY: %s", KITSTATE);
-  if (!kok && !OPT_FORCE) { fprintf(stderr, "Collection NOT started: the kit is not trusted. Get a fresh copy of the release and verify it on your workstation (docs\\VERIFY.md).\n"); return 4; }
-  if (!kok) say("WARNING: continuing with an untrusted kit (--force-untrusted-kit). Do not use this result as evidence.");
+  KITOK = kok;
+  /* evidence first: a failed kit check is shown, logged and written into the report, but never stops the collection */
+  if (!kok) say("WARNING: the kit check did NOT pass (%s). Collection continues anyway; the report says so. Verify the kit on your workstation (docs\\VERIFY.md) before you rely on this result.", KITSTATE);
   say("Host %s (%s), %s, version %s, %s", HOST, HOSTIP, OSNAME, OSVER, ARCH);
   apply_case_fields(); say("Case ID: %s | Incident: %s | Collector: %s", CASE_ID, INCIDENT, COLLECTOR);
 
   /* working folders */
   snprintf(WORK, sizeof WORK, "%s\\%s", OUTBASE, NAME); snprintf(WORKROOT, sizeof WORKROOT, "%s", WORK); char p[PM];
   dir_make(WORK); snprintf(p, sizeof p, "%s\\raw", WORK); dir_make(p); snprintf(p, sizeof p, "%s\\live", WORK); dir_make(p);
-  snprintf(p, sizeof p, "%s\\c0f-run.log", WORK); LOGF = fopen_u(p, L"ab"); snprintf(p, sizeof p, "%s\\items.csv", WORK); ITEMS = fopen_u(p, L"wb"); snprintf(p, sizeof p, "%s\\failures.csv", WORK); FAILS = fopen_u(p, L"wb");
+  snprintf(p, sizeof p, "%s\\c0f-run.log", WORK); LOGF = fopen_u(p, L"ab"); if (LOGF && EARLYLOG[0]) { fputs(EARLYLOG, LOGF); fflush(LOGF); } snprintf(p, sizeof p, "%s\\items.csv", WORK); ITEMS = fopen_u(p, L"wb"); snprintf(p, sizeof p, "%s\\failures.csv", WORK); FAILS = fopen_u(p, L"wb");
   if (!ITEMS || !FAILS) { fprintf(stderr, "cannot write to %s\n", WORK); return 3; } fprintf(ITEMS, "id,item,status,detail\n"); fprintf(FAILS, "id,item,status,detail\n");
 
   /* build the raw lists first (from the catalog): sizes feed the space estimate on the warning screen */
@@ -466,7 +490,7 @@ int wmain(int argc, wchar_t **wa) {
          "  Output folder : %s\n  Space needed  : about %s of collected data%s = %s\n  Free space    : %s   (hard floor kept free: %s)  -> %s\n"
          "  Archive       : %s.7z (7-Zip AES-256, file names encrypted)\n  Password      : %s\n==============================================================================\n\n",
          OUTBASE, s1, OPT_NOARC ? " (no archive is made)" : " + the same again for the archive", s2, s3, s4, space_ok ? "OK" : "NOT ENOUGH SPACE", NAME, OPT_PWPROMPT ? "you will be asked" : (!strcmp(PW_SRC, "option") ? "set with --password" : "the short host name"));
-  if (!space_ok) { fprintf(stderr, "Not enough free space on the output disk. Use --out to point to external media with more space.\n"); discard_work(); return 5; }
+  if (!space_ok) say("WARNING: probably not enough free space on the output disk. Collection continues; items that cannot be written are listed as failed. Use --out to point to external media with more space.");
   if (OPT_DRY) { printf("Dry run: nothing collected.\n"); discard_work(); return 0; }
   if (!OPT_YES) { char ans[64]; printf("Type YES to start: "); fflush(stdout); if (!fgets(ans, sizeof ans, stdin) || strncmp(ans, "YES", 3) != 0 || (ans[3] != '\n' && ans[3] != '\r' && ans[3] != 0)) { printf("Not confirmed. Nothing collected.\n"); discard_work(); return 1; } }
   if (OPT_PWPROMPT) { HANDLE in = GetStdHandle(STD_INPUT_HANDLE); DWORD mode = 0; GetConsoleMode(in, &mode); SetConsoleMode(in, mode & ~ENABLE_ECHO_INPUT); printf("Archive password: "); fflush(stdout);
@@ -518,7 +542,7 @@ int wmain(int argc, wchar_t **wa) {
   write_texts(repo, cuso, sha, asz, arc_ok);
   if (!OPT_KEEPWORK) { rmtree(WORK); }
   { char hs[32]; human(asz, hs, 32); printf("\n==============================================================================\n [C0F] COLLECTION FINISHED - status: %s\n", N_FAIL ? "WITH FAILURES (see failures.csv inside the archive)" : N_PART ? "PARTIAL" : "COMPLETE");
-    printf(" Evidence archive : %s   size: %s\n SHA-256          : %s\n Report (readable): %s\n Custody summary  : %s\n", ARC, hs, sha, repo, cuso);
+    printf(" Output folder    : %s\n%s%s%s Evidence archive : %s   size: %s\n SHA-256          : %s\n Report (readable): %s\n Custody summary  : %s\n", OUTBASE, HTMLNAME[0] ? " HTML report      : inside the archive, after extracting: " : "", HTMLNAME, HTMLNAME[0] ? "\n" : "", ARC, hs, sha, repo, cuso);
     if (!strcmp(PW_SRC, "short hostname")) printf(" Archive password : the short hostname of this system: %s\n", PW); else printf(" Archive password : set by %s\n", PW_SRC);
     printf(" Collected: %d   Empty: %d   Not found / not applicable: %d   Failed/timeout: %d   Partial: %d\n==============================================================================\n", N_OK, N_EMPTY, N_NOTFOUND, N_FAIL, N_PART); }
   return N_FAIL ? 1 : 0;

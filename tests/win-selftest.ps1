@@ -17,7 +17,8 @@ $o = (& $c0f --help 2>&1 | Out-String); T 'help text' ($o -match 'usage: c0f.exe
 
 # 2 dry run: warning screen, space estimate, kit check, nothing collected
 $o = (& $c0f --dry-run --out "$Work\dry" 2>&1 | Out-String)
-T 'dry run: kit check line' ($o -match 'KIT INTEGRITY: VERIFIED')
+$noUcrt = -not (Test-Path "$env:windir\System32\ucrtbase.dll")
+T 'dry run: kit check line' (($o -match 'KIT INTEGRITY: VERIFIED') -or ($noUcrt -and $o -match 'signature NOT checked'))
 T 'dry run: warning screen and space numbers' ($o -match 'READ THIS BEFORE' -and $o -match 'Space needed' -and $o -match 'Free space')
 T 'dry run: archive name shown (.7z) and password source' ($o -match '\.7z \(7-Zip AES-256' -and $o -match 'Password\s+: the short host name')
 T 'dry run exits 0 and leaves no work folder' ($LASTEXITCODE -eq 0 -and -not (Get-ChildItem "$Work\dry" -Directory -EA SilentlyContinue))
@@ -120,9 +121,9 @@ if ($arc) {
 }
 T 'real run exit code 0 or 1' ($rc -eq 0 -or $rc -eq 1) $rc
 
-# 5 kit tamper: one changed byte in a kit file must stop the run before anything is collected
+# 5 kit tamper: one changed byte in a kit file is reported (COMPROMISED, warning) but the collection still runs
 $k2 = "$Work\kit2"; Copy-Item $Kit $k2 -Recurse; [IO.File]::AppendAllText("$k2\docs\VERIFY.md", 'x')
-$o = (& "$k2\c0f.exe" --yes --out "$Work\tamper" 2>&1 | Out-String); T 'tampered kit: refused with exit 4, no archive' ($LASTEXITCODE -eq 4 -and $o -match 'COMPROMISED' -and -not (Get-ChildItem "$Work\tamper" -Filter *.7z -EA SilentlyContinue))
+$o = (& "$k2\c0f.exe" --yes --out "$Work\tamper" 2>&1 | Out-String); T 'tampered kit: warning, collection still runs, archive made' (($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq 1) -and $o -match 'COMPROMISED' -and $o -match 'Collection continues anyway' -and (Get-ChildItem "$Work\tamper" -Filter *.7z -EA SilentlyContinue))
 
 # 6 custom password with a space, relative output path, non-ASCII output folder
 Push-Location $Work; $o = (& $c0f --yes --no-ram --password 'Abc 123 !' --out 'rel-out' 2>&1 | Out-String); Pop-Location

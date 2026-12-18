@@ -25,5 +25,6 @@ static void write_report(void) {
   /* patch <title> in the written file */
   uint32_t l2 = 0; unsigned char *c = small_file(dst, &l2); if (c) { char *a = strstr((char *)c, "<title>"), *z = a ? strstr(a, "</title>") : NULL;
     if (a && z) { FILE *g = fopen_u(dst, L"wb"); if (g) { char ttl[300]; snprintf(ttl, sizeof ttl, "<title>C0F Windows %s", h); fwrite(c, 1, (size_t)(a - (char *)c), g); fwrite(ttl, 1, strlen(ttl), g); fwrite(z, 1, l2 - (size_t)(z - (char *)c), g); fclose(g); } } free(c); }
+  snprintf(HTMLNAME, sizeof HTMLNAME, "%s", fn);
   char d[PM + 80]; snprintf(d, sizeof d, "%s (open it in a browser after extracting the archive, then choose the extracted folder)", fn); item("REPORT-HTML", "HTML report (browse the collection)", "OK", d);
 }

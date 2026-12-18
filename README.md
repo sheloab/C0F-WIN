@@ -19,7 +19,7 @@ The Windows side of **C0F**, the portable live-response evidence collector (Linu
 > **ANTIVIRUS / EDR.** `c0f-ntfs` reads the volume directly and WinPmem loads a kernel driver, so security products can treat
 > them as suspicious: Microsoft Defender has flagged a build of `c0f-ntfs` with a generic machine-learning detection
 > (`Trojan:Win32/Bearfoos.A!ml`, a known false-positive class) and quarantined it. If a kit file is quarantined, `c0f.exe`
-> refuses to run (kit check, exit 4) and nothing is collected. Before an acquisition: run from external media, ask the
+> is reported as a failed kit check: the collection still runs and the report says so, but the result is less trustworthy. Before an acquisition: run from external media, ask the
 > security team to allow the kit folder (or its SHA-256 values from `SHA256SUMS`), and confirm with `c0f.exe --dry-run`.
 > Do not turn protection off system-wide on the machine you are examining. A detection of the RAM driver or of a file with a
 > spoofed name inside the evidence is expected: the copy is reported as failed with the reason, not hidden.

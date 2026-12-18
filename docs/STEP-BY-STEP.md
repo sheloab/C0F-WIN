@@ -19,8 +19,8 @@ Full detail with real output: [GUIDE.md](GUIDE.md); every option: [REFERENCE.md]
   The start screen shows the estimate and the free space; if space runs low the run stops cleanly and archives what it has.
 * **Antivirus / EDR:** the RAM tool loads a kernel driver and the raw NTFS reader opens the volume directly, so security products can
   react (Microsoft Defender flagged one earlier test build with a generic machine-learning detection). Ask the security team to allow the
-  kit folder first, and run from external media. Do not switch protection off system-wide. If a kit file is removed, `c0f.exe` refuses to
-  run (exit 4) and nothing is collected.
+  kit folder first, and run from external media. Do not switch protection off system-wide. If a kit file is removed, `c0f.exe` reports a failed kit
+  check, still collects, and the report says so.
 
 ## Step 1 - download and verify (on your own workstation, not on the target)
 
@@ -36,6 +36,8 @@ The signature must verify and the hashes must be the same. Compare the key with 
 
 Unzip `C0F-WIN-<version>.zip` and copy the **whole `C0F-KIT` folder** to a USB disk with enough free space. Do not copy only `c0f.exe`:
 it uses `bin\` (raw NTFS reader, 7-Zip, RAM tool), `minisign\` and `report-viewer.html` from the same folder.
+
+Note for Windows 7, 8.1 and Server 2012 R2: the official `minisign.exe` needs the Universal C Runtime update (KB2999226). Without it `minisign.exe` cannot start, and C0F says "signature NOT checked" and continues (the file hashes are still checked). Install the update, or check the signature on your workstation.
 
 ## Step 3 - start it on the target
 
@@ -104,8 +106,8 @@ space estimate and collects nothing - a good first test.
 
 | Exit code / message | Meaning | What to do |
 |---|---|---|
-| `needs an elevated (Administrator) prompt` (exit 3) | not run as Administrator | use `C0F.cmd` (it elevates) or an Administrator prompt |
-| exit 4, `kit is not trusted` | a kit file is missing or changed, often removed by antivirus | allow the folder in the security product, copy a fresh kit, verify it again |
+| `WARNING: C0F is NOT running with administrator rights` | not run as Administrator | collection continues but raw disk, RAM and some system data are missing: use `C0F.cmd` (it elevates) or an Administrator prompt |
+| `WARNING: the kit check did NOT pass` (collection continues) | a kit file is missing or changed, often removed by antivirus | allow the folder in the security product, copy a fresh kit, verify it again |
 | exit 5, not enough free space | the output disk is too small | `--out` to a bigger external disk, or `--no-ram` |
 | exit 2 | wrong option, or a case ID with illegal characters, or you did not type `YES` | read the message; run again |
 | exit 1 | finished, but some items failed (listed in `failures.csv` and the report) | normal on locked or missing items; read the report |

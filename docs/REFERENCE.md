@@ -22,13 +22,13 @@ Every option, every item, every output file. The step-by-step run is in [GUIDE.m
 | `--max-file-mb N` | skip single files above N MB and list them as skipped (default 2048) |
 | `--parse-evtx LOG CSV` | convert one copied `.evtx` file to CSV and exit |
 | `--parse-pf FILE CSV` | convert one copied Prefetch file to CSV and exit |
-| `--force-untrusted-kit` | continue although the kit check failed (never use on a real case) |
+| `--force-untrusted-kit` | accepted for compatibility; a failed kit check never stops the run |
 
 Exit codes: `0` finished, `1` finished with failed items, `2` usage error, `3` cannot write or open the volume, `4` kit not trusted (nothing collected), `5` not enough free space, `6` archive failed (the working folder is kept, not encrypted).
 
 ## Order of a run
 
-1. Kit check: `SHA256SUMS` signature and the hash of every kit file. A kit that fails stops the run (exit 4) unless `--force-untrusted-kit`.
+1. Kit check: `SHA256SUMS` signature and the hash of every kit file. A kit that fails is reported (warning, log, report) and the run continues; verify such a kit on your workstation.
 2. Case ID, incident name and collector name are asked (Enter = default; none with `--yes`), then the warning screen with the space estimate; `YES` to continue (or `--yes`). The three values are written to the report, the chain-of-custody file and the HTML report.
 3. RAM image (`MEM-RAM`), first, because memory changes fastest.
 4. Live state (`LIVE-*`): processes, modules, network, services, drives, accounts, registry values, installed programs, environment.
